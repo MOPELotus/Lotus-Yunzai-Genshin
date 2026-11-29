@@ -73,6 +73,8 @@ export function buildPersonalChallenge(uid: string, selection: ChallengeSelectio
     const difficulty = difficulties[number(stat.difficulty_id) ?? 0];
     const role = object(overview.role);
     const detail = object(season.detail);
+    const scheduleId = number(object(season.schedule).schedule_id ?? object(season.schedule).id);
+    const enhancedAvailable = scheduleId === undefined || scheduleId > 3;
     const month = number(object(object(season.schedule).start_date_time).month);
     const icons = (value: readonly Json[]) => value.flatMap(row => {
       const icon = normalizeProfileRoleArtworkUrl(row.icon);
@@ -89,8 +91,9 @@ export function buildPersonalChallenge(uid: string, selection: ChallengeSelectio
         const serial = number(round.tarot_serial_no);
         const roundId = number(round.round_id);
         const finished = time(round.finish_time);
-        const blessing = object(round.splendour_buff);
+        const blessing = object(round.splendour_buff ?? season.splendour_buff);
         const choices = rows(round.choice_cards, 24);
+        const visibleChoices = choices.filter(row => normalizeProfileRoleArtworkUrl(row.icon));
         return {
           title: tarot ? $t("panel.personal-challenge-model.text_bc5b7e3a21", { "value1": roman(serial) }) : $t("panel.personal-challenge-model.text_b27f7f97f7", { "value1": roundId ?? "—" }),
           medal: truth(round.is_get_medal), avatars: rows(round.avatars, 8).map(row => avatar(row)),
@@ -98,9 +101,11 @@ export function buildPersonalChallenge(uid: string, selection: ChallengeSelectio
           blessingLevel: number(object(blessing.summary).total_level),
           blessings: rows(Array.isArray(blessing.buffs) ? blessing.buffs : round.buffs, 14).map(row => ({
             level: number(row.level), icon: normalizeProfileRoleArtworkUrl(row.icon),
+            enhanced: enhancedAvailable && truth(row.is_enhanced),
           })),
           enemy: normalizeProfileRoleArtworkUrl(rows(round.enemies, 1)[0]?.icon),
-          choiceCount: choices.length, choices: icons(choices),
+          choiceCount: choices.length, choices: icons(visibleChoices),
+          enhancedChoices: visibleChoices.flatMap((row, index) => enhancedAvailable && truth(row.is_enhanced) ? [index] : []),
         };
       }),
     } as const;

@@ -322,22 +322,23 @@ export async function renderPersonalTheater(model: PersonalTheater, signal: Abor
       const detailX = roundX + teamWidth + 16, detailWidth = left + panelWidth - 15 - detailX;
       subpanel(detailX, rowY, detailWidth, layout.blessingHeight);
       print($t("panel.personal-theater-card.text_8053b5785a"), detailX + 13, rowY + 24, 13, { color: gold });
-      const blessings = [{ level: round.blessingLevel, image: crown },
-        ...round.blessings.map(buff => ({ level: buff.level, image: picture(buff.icon) }))];
+      const blessings = [{ level: round.blessingLevel, image: crown, enhanced: false },
+        ...round.blessings.map(buff => ({ level: buff.level, image: picture(buff.icon), enhanced: buff.enhanced }))];
       const blessingWidth = (detailWidth - 26) / layout.blessingColumns;
-      blessings.forEach(({ level, image }, at) => {
+      blessings.forEach(({ level, image, enhanced }, at) => {
         const center = detailX + 13 + (at % layout.blessingColumns + 0.5) * blessingWidth;
         const top = rowY + 31 + Math.floor(at / layout.blessingColumns) * 69;
         if (at % layout.blessingColumns) fill(ctx, "#fff1", [center - blessingWidth / 2, top, 1, 58]);
-        ctx.globalAlpha = level ? 1 : 0.3;
+        ctx.globalAlpha = level || enhanced ? 1 : 0.3;
         if (image) {
           if (at === 0) ctx.filter = "brightness(0) invert(82%) sepia(26%) saturate(451%) hue-rotate(357deg)";
           contain(ctx, image, [center - 16.5, top, 33, 33]);
           ctx.filter = "none";
         } else print("◇", center, top + 24, 20, { color: muted, align: "center" });
         ctx.globalAlpha = 1;
-        fill(ctx, level ? "#d3bc8e26" : "#fff1", [center - 29, top + 36, 58, 24], 12);
-        print(`Lv.${level ?? 0}`, center, top + 53, 16, { align: "center", color: level ? "#e4d5b5" : "#89909b" });
+        fill(ctx, level || enhanced ? "#d3bc8e26" : "#fff1", [center - 29, top + 36, 58, 24], 12);
+        print(enhanced ? $t("panel.personal-theater-card.enhanced") : `Lv.${level ?? 0}`, center, top + 53,
+          enhanced ? 13 : 16, { align: "center", color: level || enhanced ? "#e4d5b5" : "#89909b" });
       });
 
       const supportY = rowY + layout.blessingHeight + 8;
@@ -350,8 +351,14 @@ export async function renderPersonalTheater(model: PersonalTheater, signal: Abor
       print($t("panel.personal-theater-card.text_5f56a7e317"), detailX + 82, supportY + 24, 13, { color: gold });
       print(`×${round.choiceCount}`, detailX + 139, supportY + 24, 13, { color: muted });
       if (!round.choiceCount) print($t("panel.personal-theater-card.text_6b3c0c598b"), detailX + 82, supportY + 54, 13, { color: "#89909b" });
-      round.choices.forEach((url, at) => contain(ctx, picture(url),
-        [detailX + 82 + at % 9 * 39, supportY + 29 + Math.floor(at / 9) * 39, 34, 34]));
+      round.choices.forEach((url, at) => {
+        const x = detailX + 82 + at % 9 * 39, y = supportY + 29 + Math.floor(at / 9) * 39;
+        contain(ctx, picture(url), [x, y, 34, 34]);
+        if (round.enhancedChoices.includes(at)) {
+          fill(ctx, "#d3bc8e", [x - 1, y + 23, 36, 13], 2);
+          print($t("panel.personal-theater-card.enhanced"), x + 17, y + 33, 10, { align: "center", color: dark });
+        }
+      });
       y += layout.height + 5;
     });
     surface(left, noticeY, panelWidth, 134.5625, true);

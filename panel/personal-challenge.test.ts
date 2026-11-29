@@ -13,6 +13,31 @@ const role = { uid, region, game_biz: "hk4e_cn" };
 const alternate = { ...role, uid: "100000002" };
 const furina = { id: 10000089, name: "芙宁娜", rarity: 5, level: 90, actived_constellation_num: 2 };
 const keqing = { id: 10000042, name: "刻晴", rarity: 5, level: 90, actived_constellation_num: 6 };
+
+test("theater enhancement flags follow the season and filtered card positions", () => {
+  const card = (name: string) => `https://webstatic.mihoyo.com/${name}.png`;
+  for (const [scheduleId, enhanced] of [[3, false], [4, true], [undefined, true]] as const) {
+    const model = buildPersonalChallenge(uid, { mode: "theater", scheduleType: 1 }, {}, { data: [{
+      stat: { max_round_id: 2 }, schedule: { schedule_id: scheduleId },
+      splendour_buff: { summary: { total_level: 7 }, buffs: [{ icon: card("season"), level: 2 }] },
+      detail: { rounds_data: [{ round_id: 1, choice_cards: [
+        { icon: "https://example.com/rejected.png", is_enhanced: true },
+        { icon: card("plain"), is_enhanced: "false" },
+        { icon: card("enhanced"), is_enhanced: 1 },
+      ] }, { round_id: 2, splendour_buff: { summary: { total_level: 3 }, buffs: [] },
+        choice_cards: [{ icon: card("local"), is_enhanced: true }] }] },
+    }] });
+    expect(model).toMatchObject({ kind: "theater", rounds: [
+      { blessingLevel: 7, blessings: [{ level: 2, icon: card("season") }],
+        choiceCount: 3, choices: [card("plain"), card("enhanced")], enhancedChoices: enhanced ? [1] : [] },
+      { blessingLevel: 3, blessings: [], enhancedChoices: enhanced ? [0] : [] },
+    ] });
+  }
+  const model = buildPersonalChallenge(uid, { mode: "theater", scheduleType: 1 }, {}, { data: [{
+    stat: { max_round_id: 1 }, detail: { rounds_data: [{ buffs: [{ icon: card("benefit"), is_enhanced: "true" }] }] },
+  }] });
+  expect(model).toMatchObject({ rounds: [{ blessings: [{ enhanced: true, icon: card("benefit") }] }] });
+});
 const overview = { uid, server: region, role: { nickname: "示例旅行者", level: 60 },
   avatars: [furina, keqing] };
 const stage = { index: 1, star: 2, battles: [
