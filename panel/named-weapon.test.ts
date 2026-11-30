@@ -28,6 +28,20 @@ const theme: PanelTheme = {
   async picture() { return undefined; },
 };
 
+test("signature weapons resolve character nicknames within the allowed weapon type", async () => {
+  const { resolvePanelWeapon } = await import("./equipment-change.ts");
+  const { readPanelTheme } = await import("./theme.ts");
+  const actual = await readPanelTheme();
+  for (const name of ["草神专武", "小草神专武", "纳西妲专武"]) {
+    expect(await resolvePanelWeapon(name, "catalyst", actual)).toMatchObject({ canonical: "千夜浮梦" });
+    expect(await resolvePanelWeapon(name, "polearm", actual)).toBeUndefined();
+  }
+  expect(matchBareEquipment("#米提亚面板换草神专武")).toMatchObject({
+    name: "米提亚", equipmentChange: { weaponName: "草神专武", bare: true },
+  });
+  expect(await resolvePanelWeapon("不存在的角色专武", "catalyst", actual)).toBeUndefined();
+});
+
 test("原武器等级与精炼语序保留档案、伤害序号与角色来源", () => {
   expect(matchGenshinPanel("#胡桃伤害2换90级精1灭辰 档案2")).toMatchObject({
     type: "change", profileId: 2, mode: "damage", damageRow: 2, equipmentChange: { weaponName: "灭辰", level: 90, affix: 1 },

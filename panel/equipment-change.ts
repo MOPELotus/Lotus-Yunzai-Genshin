@@ -5,6 +5,7 @@ import { characterLevelBreakpoints, object, selectAvatar, talentKeys, text, whol
   type DisplayedTalentLevels, type EquipmentChangeSelection, type Json, type PanelArtifact, type PanelAvatar, type PanelSnapshot } from "./model.ts";
 import { panelTalentLevels } from "./talent-levels.ts";
 import type { PanelTheme } from "./theme.ts";
+import { characterAliasKey, readGameCharacterAliases } from "../../../lib/game-character-aliases.ts";
 
 const transient = new Set(["change", "customize", "share"]);
 const weaponTypes = new Set(["sword", "claymore", "polearm", "bow", "catalyst"]);
@@ -26,11 +27,17 @@ export async function resolvePanelWeapon(name: string, type: string, theme: Pane
   let match = entries.find(row => nameKey(text(row?.name)) === key);
   if (!match) {
     const list = await theme.weaponNames?.() ?? [];
-    const aliases = entries.filter(row => {
+    const findAliases = (key: string) => entries.filter(row => {
       const canonical = text(row?.name);
       return [text(row?.abbr), ...list.flatMap(map => (map[canonical] ?? "").split(","))]
         .some(alias => nameKey(alias) === key);
     });
+    let aliases = findAliases(key);
+    if (!aliases.length && name.endsWith("专武")) {
+      const owner = (await readGameCharacterAliases("gs", undefined, { includePreset: true }))
+        .get(characterAliasKey(name.slice(0, -2)));
+      if (owner) aliases = findAliases(nameKey(`${owner}专武`));
+    }
     if (aliases.length > 1) return;
     const legacyName = legacyWeaponNames.get(key);
     match = aliases[0] ?? entries.find(row => text(row?.name) === legacyName);
