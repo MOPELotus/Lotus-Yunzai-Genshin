@@ -1,3 +1,4 @@
+import { readPublicArkPanelStats, drawArkPanelStats, arkPanelHeight, type ArkPanelStats } from "../../../packages/skia/ark-panel.ts";
 import { builtinFontFallback, prepareBuiltinFonts } from "../../../packages/skia/builtin-fonts.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
@@ -335,7 +336,8 @@ export function drawOriginalProfileHero(ctx: Drawing, { font, write }: TextWrite
 }
 
 export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode: Mode = "auto",
-  chat?: Parameters<typeof renderGenshinCardForChat>[4]) {
+  chat?: Parameters<typeof renderGenshinCardForChat>[4], arkOverride?: ArkPanelStats | false) {
+  const ark = arkOverride === false ? undefined : arkOverride ?? await readPublicArkPanelStats("gs", model.arkCharacterId);
   const { data, attr, artisDetail: rating, dmgCalc: damage } = model;
   const pieces = Object.values(rating.artis);
   const icon = (file: string) => theme.picture("character", "imgs", file);
@@ -358,7 +360,8 @@ export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode:
   const damageTitles = layoutTrialDamageTitles(rows, 40, damage.trialTitleMode,
     damageMeasure && (line => damageMeasure.measureText(line).width <= 210));
   const damageHeight = rows.length ? 115 + damageTitles.height : 0;
-  const contentEnd = (damageHeight ? damageTop : damageTop - 10) + damageHeight;
+  const bodyEnd = (damageHeight ? damageTop : damageTop - 10) + damageHeight;
+  const contentEnd = bodyEnd + (ark ? arkPanelHeight + 10 : 0);
   const height = contentEnd + 37;
   // Coordinates are the fixed original CSS dimensions before its 1.4 display transform.
   // Skia draws these vectors and glyphs directly at the target pixel ratio.
@@ -496,6 +499,7 @@ export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode:
         align: "right", color: gold, maxWidth: 186, outline: true,
       });
     });
+    if (ark) drawArkPanelStats(ctx, ark, "gs", 10, bodyEnd + 10, 575);
     ctx.save();
     shadow(ctx, "#000", 1, 1);
     write("Lotus-Yunzai", 305, contentEnd + 24, 14, { align: "center" });

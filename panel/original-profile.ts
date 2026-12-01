@@ -161,7 +161,7 @@ export async function originalProfileData(snapshot: PanelSnapshot, avatar: Panel
   const original = gallery?.photo ?? (costumeSplash ? (await theme.pictureAsset?.(...costumeSplash.split("/").map(decodeURIComponent)))?.photo : undefined);
   const gameWeapon = weapon?.weaponType || text(meta?.weapon);
   return {
-    original, scale: 4, uid: snapshot.uid, elem: avatar.elem, changeProfile: change,
+    arkCharacterId: avatar.id, original, scale: 4, uid: snapshot.uid, elem: avatar.elem, changeProfile: change,
     data: { name: avatar.name, abbr: text(meta?.abbr) || avatar.name, cons: avatar.cons ?? 0,
       level: avatar.level, talent: { a, e, q }, dataSource: sourceLabel ?? sourceNames[avatar._source] ?? avatar._source,
       updateTime: avatar._time ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short" }).format(avatar._time) : "",
