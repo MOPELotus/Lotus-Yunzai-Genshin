@@ -1,4 +1,4 @@
-import { readPublicArkPanelStats, drawArkPanelStats, arkPanelHeight, type ArkPanelStats } from "../../../packages/skia/ark-panel.ts";
+import { readPublicArkPanelStats, readLocalArkPanelPosition, drawArkPanelStats, arkPanelHeight, type ArkPanelStats } from "../../../packages/skia/ark-panel.ts";
 import { builtinFontFallback, prepareBuiltinFonts } from "../../../packages/skia/builtin-fonts.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
@@ -337,7 +337,8 @@ export function drawOriginalProfileHero(ctx: Drawing, { font, write }: TextWrite
 
 export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode: Mode = "auto",
   chat?: Parameters<typeof renderGenshinCardForChat>[4], arkOverride?: ArkPanelStats | false) {
-  const ark = arkOverride === false ? undefined : arkOverride ?? await readPublicArkPanelStats("gs", model.arkCharacterId);
+  let ark = arkOverride === false ? undefined : arkOverride ?? await readPublicArkPanelStats("gs", model.arkCharacterId);
+  if (ark && arkOverride === undefined && model.arkProfile) ark = await readLocalArkPanelPosition(ark, "gs", model.arkCharacterId, model.arkProfile);
   const { data, attr, artisDetail: rating, dmgCalc: damage } = model;
   const pieces = Object.values(rating.artis);
   const icon = (file: string) => theme.picture("character", "imgs", file);
