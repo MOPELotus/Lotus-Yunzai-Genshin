@@ -125,3 +125,5 @@
 | `apps/wiki/TodayMaterial.js`、`resources/wiki/today-material.html`、`resources/wiki/today-material.css` | 个人角色及已装备武器的每日素材卡、排序与满级标记 |
 | `apps/profile/ProfileChange.js`、`apps/profile/ProfileDetail.js` | 同档武器与单件圣遗物替换、临时面板命令标记和旧伤害对照 |
 | `models/Weapon.js`、`resources/meta-gs/weapon/alias.js` | 试算武器别名、等级和精炼上限 |
+
+同步 Lolomi 1.4.7 计算更新，涵盖嘉明计算规则与倍率、兹白普攻伤害归类及轮转与队伍修正、千岩古剑/苇海信标/山王长牙大剑特效参数及四套公开预设更新，并为现有 Skia 面板显式添加内置 MiSans 字体回退以覆盖生僻字。

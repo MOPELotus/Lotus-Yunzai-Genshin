@@ -1,3 +1,4 @@
+import { builtinFontFallback, prepareBuiltinFonts } from "../../../packages/skia/builtin-fonts.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -71,6 +72,7 @@ export function shadow(ctx: Drawing, color = "#000", blur = 3, offset = 0) {
   ctx.shadowOffsetY = offset * scale;
 }
 export async function profileFonts(root: string | undefined, { numberFont = true } = {}) {
+  prepareBuiltinFonts();
   const families = await Promise.all(["tttgbnumber", "HYWH-65W", "NZBZ"].map(async name => {
     if (!root || (!numberFont && name === "tttgbnumber")) return;
     const family = `LotusGenshinProfile-${createHash("sha256").update(join(root, name)).digest("hex").slice(0, 12)}`;
@@ -88,8 +90,8 @@ export async function profileFonts(root: string | undefined, { numberFont = true
   }));
   const [number, han, title] = families;
   return {
-    text: [number, han, '"Noto Sans CJK SC"', "sans-serif"].filter(Boolean).join(", "),
-    title: [number, title, han, '"Noto Sans CJK SC"', "sans-serif"].filter(Boolean).join(", "),
+    text: [number, han, builtinFontFallback].filter(Boolean).join(", "),
+    title: [number, title, han, builtinFontFallback].filter(Boolean).join(", "),
   };
 }
 type Faces = Awaited<ReturnType<typeof profileFonts>>;
