@@ -158,5 +158,5 @@ export async function renderGenshinStatistics(model: GenshinMonthlyStatistics, {
     text(model.sources.length ? String(total) : "—", pieX, pieY + 17, 34, 135, body, "center", true);
     if (coverage) text(coverage, 18, 967, 12, 487, muted);
     text($t("monthly-statistics-card.text_d41c915582"), 265, 984, 14, 390, "#000", "center");
-  }, "gpu", { displayWidth: 689, inlineImageByteLimit, signal });
+  }, "auto", { displayWidth: 689, inlineImageByteLimit, signal });
 }

@@ -120,5 +120,5 @@ export async function renderGenshinMonthly(snapshot: GenshinMonthlySnapshot, uid
     });
     text($t("monthly-card.text_e8dc871a7f"), chartX, chartY - 26, 18, 98, ink, "center");
     text(snapshot.sources.length ? String(total) : "—", chartX, chartY + 7, 31, 128, ink, "center", 600);
-  }, "gpu", { scale });
+  }, "auto", { scale });
 }
