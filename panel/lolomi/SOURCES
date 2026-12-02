@@ -1,4 +1,4 @@
-https://gitee.com/land-route_lu/lolomi-calc/tree/e3e7bcf73d02156bf123638cbf8e13890fcdaa49
+https://github.com/luleill/lolomi-calc/tree/3ece28107f2c12be50cf188701e06c1e121610eb
 rules/ is damage/lolomi-gs/, only rules and shared rule functions.
 engine/ is llm-engine/, with host dependencies bound to module-local primitives.
 data/ is llm-data/meta-gs/, numeric catalogs and effect tables. No images are shipped.
@@ -10,3 +10,5 @@ artifact-rules.ts ports the six damage/lolomi-gs/<character>/artis_llm.js functi
 Synced Lolomi from b18725103e95e8973d6efc02d5a074916178cf9a to d7d31e9190d89c576b34627eb0298794ecbd9e38 (v1.4.5 and v1.4.6) with internal Bun/TS call adaptations, prioritizing local bundled data with fallback to original data, and preserving original licenses without porting host monkeypatches. Synced 7.2 exploration default totals and iceculus/cryoculus key compatibility from kissnavel/genshin (b7b58395b9c7ed3b47cffabeca2176bb117f840e).
 
 Synced from luleill/lolomi-calc (equivalent to Gitee upstream commit e3e7bcf73d02156bf123638cbf8e13890fcdaa49). The adopted scope covers Gaming calculation, Zibai normal attack damage classification, rotation and team fixes, claymore effect parameters (Lithic Blade, Beacon of the Reed Sea, Fang of the Mountain King), four public presets, and Gaming multipliers, adapted internally for Bun/TS without introducing upstream host patches or the standalone WebPanel. The upstream 49 rare characters are fully covered by the built-in MiSans font, which is explicitly added as a fallback to the existing Skia panel without extra WOFF files or HTML injection. Existing source licenses are retained.
+
+同步自 Lolomi（3ece28107f2c12be50cf188701e06c1e121610eb），涵盖八重神子星超导站场/激化轮转、神里绫华/桑多涅计算与兹白显示标题、柯莱/迪希雅/薇斯纳评分默认权重及 jx/hb/by 三份公开预设，并按 Bun/TS 完成内部适配；保留原 Mulan/MIT 许可。

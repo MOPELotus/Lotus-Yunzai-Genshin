@@ -22,7 +22,7 @@ test("原神固定伤害规则使用本地倍率，命座比较不改变场景�
   expect(model.selected).toBe(1);
   expect(model.rows[1]).toMatchObject({ title: "「神里流·冰华」伤害", crit: expect.any(Number), average: expect.any(Number) });
   expect(model.rows.find(row => row.title === "当前圣遗物套装")?.average).toBe("昔日宗室之仪×2");
-  expect(model.constellation?.map(row => row.average)).toEqual([74464, 65569, 88119, 65569]);
+  expect(model.constellation?.map(row => row.average)).toEqual([88290, 79395, 102862, 77466]);
   expect(model.ruleAuthors).toEqual(["洛洛米"]);
 });
 

@@ -34,7 +34,7 @@ test("公开预设面板、编号伤害、跨预设换装只读取固定数据",
   const calls: { uid: string; source: string; name: string; equipped?: string }[] = [];
   const fail = async (): Promise<never> => { throw new Error("unexpected access to a user archive or remote service"); };
   const png = Uint8Array.of(137, 80, 78, 71);
-  const weapons = [{ name: "雾切之回光", star: 5 }, { name: "白湖冬羽", star: 5 }];
+  const weapons = [{ name: "雾切之回光", star: 5 }, { name: "蝶变", star: 5 }, { name: "白湖冬羽", star: 5 }];
   const weaponTheme: PanelTheme = {
     ...theme,
     characters: { 10000002: { weapon: "sword" } },

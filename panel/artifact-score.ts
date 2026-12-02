@@ -1,6 +1,7 @@
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
+import { lolomiArtifactWeights } from "./lolomi/artifact-weights.ts";
 import { lolomiArtifactRules } from "./lolomi/artifact-rules.ts";
 import { damageSettings } from "./lolomi/config.ts";
 import characterMetadata from "./miao/character-artifact-base.json";
@@ -13,7 +14,6 @@ import { artifactStatRecord, propertyLabels, type PanelArtifact, type PanelAvata
 
 const elements = new Set(["pyro", "electro", "hydro", "cryo", "geo", "anemo", "dendro"]);
 const scalars: Readonly<Record<string, number>> = attrPct;
-const baseWeights: Readonly<Record<string, Weights>> = usefulAttr;
 const rankSteps = ["D", "C", "B", "A", "S", "SS", "SSS", "ACE", "MAX"];
 const edges = [7, 14, 21, 28, 35, 42, 49, 56, 70];
 const mainCandidates: Readonly<Record<number, readonly string[]>> = {
@@ -81,6 +81,7 @@ function requirements(item: PanelArtifact, slot: string): RatingInput {
 }
 
 function selectRule(avatar: PanelAvatar, pieces: Readonly<Record<string, RatingInput>>, abbr: string, lolomi: boolean): RuleResult {
+  const baseWeights: Readonly<Record<string, Weights>> = lolomi ? { ...usefulAttr, ...lolomiArtifactWeights } : usefulAttr;
   const weapon = avatar.weapon;
   if (!weapon || weapon.promote === undefined || !Object.keys({ ...avatar.talent, ...avatar.refreshedTalent }).length) {
     throw new Missing($t("panel.artifact-score.text_6eb260e8ce"));
