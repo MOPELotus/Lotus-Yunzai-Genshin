@@ -51,7 +51,7 @@ export async function originalFonts(directory: string, folder: string, han?: str
     if (!await Bun.file(path).exists()) continue;
     const family = `LotusGenshinRecord-${createHash("sha256").update(path).digest("hex").slice(0, 12)}`;
     try {
-      FontLibrary.use(family, [path]);
+      FontLibrary.load(family, [path]);
       families.push(`"${family}"`);
     } catch {}
   }

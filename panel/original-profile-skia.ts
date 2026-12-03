@@ -82,7 +82,7 @@ export async function profileFonts(root: string | undefined, { numberFont = true
         const path = join(root, "common", "font", name + "." + extension);
         if (!await access(path).then(() => true, () => false)) continue;
         try {
-          FontLibrary.use(family, [path]);
+          FontLibrary.load(family, [path]);
           if (FontLibrary.has(family)) break;
         } catch {}
       }
