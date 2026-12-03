@@ -76,9 +76,11 @@ export function tradeCards(album: TarotCollection) {
 }
 
 export function matchTarotTrade(own: ReturnType<typeof tradeCards>, peer: TarotCollection,
-  identity: Pick<TarotMatch, "uid" | "qq" | "name">): TarotMatch | undefined {
+  identity: Pick<TarotMatch, "uid" | "qq" | "name">, offeredName?: string, ownAlbum?: TarotCollection): TarotMatch | undefined {
   const other = tradeCards(peer);
   const takes = other.extras.filter(({ name }) => own.needs.has(name));
-  const gives = own.extras.filter(({ name }) => other.needs.has(name));
+  const gives = offeredName ? [...other.needs].filter(name => name.includes(offeredName)).map(name => ({
+    name, number: 1, icon: ownAlbum?.cards.find(card => card.name === name)?.icon ?? peer.cards.find(card => card.name === name)?.icon,
+  })) : own.extras.filter(({ name }) => other.needs.has(name));
   if (takes.length && gives.length) return { ...identity, takes, gives, score: takes.length + gives.length };
 }

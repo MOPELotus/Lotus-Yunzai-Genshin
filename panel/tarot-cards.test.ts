@@ -6,7 +6,7 @@ import { createProfileStore } from "@lotus-yunzai/account";
 import { lockFile } from "../../../lib/file-lock.ts";
 import { createModule } from "../index.ts";
 import type { TarotCardPage } from "./tarot-cards-card.ts";
-import { readTarotCollection } from "./tarot-cards-model.ts";
+import { matchTarotTrade, tradeCards, readTarotCollection } from "./tarot-cards-model.ts";
 import { createGenshinTarotCards, matchGenshinTarotCards } from "./tarot-cards.ts";
 
 const collect = matchGenshinTarotCards("#月谕圣牌")!;
@@ -42,6 +42,11 @@ test("旧圣牌别名进入原神实际注册，资料编号与其他游戏保�
   for (const message of ["#幻想", "#喵喵月谕圣牌", "*月谕圣牌", "#绝区零月谕圣牌", "#星铁月谕圣牌", "#月谕圣牌图鉴"]) {
     expect(matchGenshinTarotCards(message)).toBeUndefined();
   }
+  expect(matchGenshinTarotCards("#月谕圣牌交换 恋人 档案8")).toMatchObject({ exchange: true, cardName: "恋人", profileId: 8 });
+  expect(matchGenshinTarotCards("#月谕圣牌交换 档案8 恋人")).toMatchObject({ exchange: true, cardName: "恋人", profileId: 8 });
+  expect(matchGenshinTarotCards("#月谕圣牌交换恋人")).toMatchObject({ exchange: true, cardName: "恋人", profileId: 1 });
+  expect(matchGenshinTarotCards("#月谕圣牌收藏 恋人")).toBeUndefined();
+  expect(matchGenshinTarotCards("#月谕圣牌交换 " + "a".repeat(49))).toBeUndefined();
   expect(matchGenshinTarotCards("#月谕圣牌收藏 档案8")).toMatchObject({ exchange: false, profileId: 8 });
   expect(matchGenshinTarotCards("#月谕圣牌2")).toMatchObject({ exchange: false, profileId: 2 });
   expect(matchGenshinTarotCards("#月谕圣牌 100004042 数据")).toMatchObject({ uid: "100004042", profileId: 1 });
@@ -120,6 +125,13 @@ test("圣牌群匹配只用该网关和群的有效本人档案，方向、余�
       gives: [{ name: "恋人", number: 2 }, { name: "力量", number: 3 }] },
     { qq: 43, uid: uid(43), name: "群友43", score: 2, takes: [{ name: "正义", number: 4 }], gives: [{ name: "恋人", number: 2 }] },
   ] });
+  expect(await command(matchGenshinTarotCards("#月谕圣牌交换 力量")!, context(42))).toEqual({ type: "image", file: drawings });
+  expect(renderPage).toMatchObject({ matches: [{ qq: 44, gives: [{ name: "力量", number: 1 }] }] });
+  const originalOwn = albums.get(42)!;
+  albums.set(42, album([card("恋人", 1), card("正义", 0), card("力量", 1), card("审判", 0)]));
+  expect(await command(matchGenshinTarotCards("#月谕圣牌交换 恋")!, context(42))).toEqual({ type: "image", file: drawings });
+  expect(renderPage).toMatchObject({ matches: [{ qq: 44, gives: [{ name: "恋人", number: 1 }] }, { qq: 43 }] });
+  albums.set(42, originalOwn);
   const saved = await readFile(join(cache, "onebot/88/77/43.json"), "utf8");
   expect(saved).not.toMatch(/cookie|token-|900000043|login-43/u);
   textFallback = true;
@@ -162,3 +174,17 @@ test("读取后的账号切换、退群与连接断开均不交付旧圣牌", ()
   terminate = true;
   expect(await query(collect, context(42))).toBeUndefined();
 }));
+
+
+test("named-tarot-offer", () => {
+  const own = readTarotCollection(album([card("恋人", 1), card("正义", 0)]))!;
+  const peer = readTarotCollection(album([card("恋人", 0), card("正义", 3)]))!;
+  const identity = { qq: 43, uid: uid(43), name: "43" };
+  expect(matchTarotTrade(tradeCards(own), peer, identity)).toBeUndefined();
+  expect(matchTarotTrade(tradeCards(own), peer, identity, "恋", own)).toMatchObject({
+    takes: [{ name: "正义", number: 2 }], gives: [{ name: "恋人", number: 1 }], score: 2,
+  });
+  expect(matchTarotTrade(tradeCards(own), peer, identity, "正义", own)).toBeUndefined();
+  const noReturn = readTarotCollection(album([card("恋人", 0), card("正义", 1)]))!;
+  expect(matchTarotTrade(tradeCards(own), noReturn, identity, "恋人", own)).toBeUndefined();
+});

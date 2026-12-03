@@ -17,10 +17,26 @@ const lifetime = 30 * 24 * 60 * 60 * 1000;
 const maximumMembers = 10_000;
 const exchangeHelp = $t("panel.tarot-cards.text_f6d602261a");
 
-export function matchGenshinTarotCards(message: string) {
+interface TarotCommand {
+  readonly exchange: boolean;
+  readonly profileId: number;
+  readonly uid?: string;
+  readonly cardName?: string;
+}
+
+export function matchGenshinTarotCards(message: string): TarotCommand | undefined {
   const match = commandPattern.exec(message.trim().replace(/^＃/u, "#"));
-  if (!match) return;
-  return { exchange: /^(?:交换|互换|换牌)$/u.test(match[1] ?? ""), profileId: gameCommandProfileId("gs", match[2] ?? match[4]), uid: match[3] };
+  if (!match) {
+    const named = /^#?(?:原神)?(?:月谕|月喻|越狱|幻想真境剧诗|幻想|幻境|剧诗)(?:圣牌|卡片|卡牌|塔罗牌|card|tarot)(?:交换|互换|换牌)\s*(.+)$/iu.exec(message.trim().replace(/^＃/u, "#"));
+    if (!named) return;
+    const tail = named[1]!.trim();
+    const profile = /(?:^|\s)(?:档案|profile)\s*([1-9]\d{0,2})$/iu.exec(tail);
+    const leading = profile ? undefined : /^(?:档案|profile)\s*([1-9]\d{0,2})\s+/iu.exec(tail);
+    const cardName = (profile ? tail.slice(0, profile.index) : leading ? tail.slice(leading[0].length) : tail).trim();
+    if (!cardName || cardName.length > 48 || /[\p{Cc}\p{Cf}]/u.test(cardName) || /^\d+$/u.test(cardName) || /^(?:档案|profile)\b/iu.test(cardName)) return;
+    return { exchange: true, profileId: gameCommandProfileId("gs", profile?.[1] ?? leading?.[1]), uid: undefined, cardName };
+  }
+  return { cardName: undefined, exchange: /^(?:交换|互换|换牌)$/u.test(match[1] ?? ""), profileId: gameCommandProfileId("gs", match[2] ?? match[4]), uid: match[3] };
 }
 
 type TarotProfiles = GenshinRoleProfiles & Pick<ReturnType<typeof createProfileStore>, "loginIdentity">;
@@ -154,7 +170,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
         if (!scope || !members) return $t("panel.tarot-cards.text_d0a6f84e81");
         const own = tradeCards(album);
         if (!own.needs.size) return $t("panel.tarot-cards.text_8d2ba09687");
-        if (!own.extras.length) return $t("panel.tarot-cards.text_6a57ac64ac");
+        if (!command.cardName && !own.extras.length) return $t("panel.tarot-cards.text_6a57ac64ac");
         const store = archive(scope);
         const time = now();
         const files = await readdir(join(archiveDirectory(scope), String(scope.group))).catch(() => []);
@@ -166,7 +182,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
           const input = await store.read(String(scope.group), String(other)).catch(() => undefined);
           const row = cachedCollection(input, scope, other, time);
           if (!row || row.uid === role.uid) continue;
-          const match = matchTarotTrade(own, row.album, { uid: row.uid, qq: other, name: displayName([row.name, members.get(other)], other) });
+          const match = matchTarotTrade(own, row.album, { uid: row.uid, qq: other, name: displayName([row.name, members.get(other)], other) }, command.cardName, album);
           if (!match) continue;
           candidates.push(match);
           peers.set(other, row);
