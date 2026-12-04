@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProfileStore } from "@lotus-yunzai/account";
-import type { StygianRankSite } from "../../../lib/stygian-rank.ts";
+import type { StygianRankSite } from "./stygian-rank.ts";
 import type { StygianConsentGrant } from "./stygian-consent.ts";
 import { createStygianGroupRank } from "./stygian-group-rank.ts";
 

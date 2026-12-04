@@ -1,7 +1,7 @@
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
-import { type StygianRankResult, type StygianRankSite, queryStygianRank } from "../../../lib/stygian-rank.ts";
+import { type StygianRankResult, type StygianRankSite, queryStygianRank } from "./stygian-rank.ts";
 import { readStygianRankSites } from "../../../lib/group-panel-rank-settings.ts";
 import { ownedGenshinRole, type GenshinRoleProfiles } from "../owned-role.ts";
 import type { GroupRankContext } from "./group-rank.ts";
