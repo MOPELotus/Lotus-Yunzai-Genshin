@@ -22,9 +22,9 @@ import {readNativeRule} from './lolomi/native.ts';
 import type {PanelAvatar} from './model.ts';
 import type {PanelTheme} from './theme.ts';
 const theme: PanelTheme={characters:{},artifacts:new Map(),artifactSets:new Map(),async picture(){}};
-for(const [id,name,elem] of [[10000084,'林尼','pyro'],[10000105,'欧洛伦','electro'],[10000149,'安娜丝塔夏','cryo'],[10000147,'达妮卡','electro']] as const){
+for(const [id,name,elem] of [[10000016,'迪卢克','pyro'],[10000029,'可莉','pyro'],[10000084,'林尼','pyro'],[10000105,'欧洛伦','electro'],[10000149,'安娜丝塔夏','cryo'],[10000147,'达妮卡','electro']] as const){
  test(`Lolomi 1.4.5 ${name} native rules calculate single and team rotations`,async()=>{
-  const avatar:PanelAvatar={id,name,elem,level:90,promote:6,cons:6,_source:'enka',talent:{a:10,e:10,q:10},weapon:{name:name==='达妮卡'?'西风大剑':'最初的大魔术',level:90,promote:6,affix:1},artis:{1:{name:'宗室之花',set:'昔日宗室之仪',mainId:10001,star:5,level:20,attrIds:['501201','501223','501024','501022']}}};
+  const avatar:PanelAvatar={id,name,elem,level:90,promote:6,cons:6,_source:'enka',talent:{a:10,e:10,q:10},weapon:{name:name==='可莉'?'千夜浮梦':name==='迪卢克'?'狼的末路':name==='达妮卡'?'西风大剑':'最初的大魔术',level:90,promote:6,affix:1},artis:{1:{name:'宗室之花',set:'昔日宗室之仪',mainId:10001,star:5,level:20,attrIds:['501201','501223','501024','501022']}}};
   expect(await readNativeRule(name)).toBeDefined();
   const result=await estimatePanelDamage(avatar,theme,undefined,103,{includeComparison:false});
   if(!('rows' in result))throw Error(result.message);

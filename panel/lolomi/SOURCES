@@ -1,4 +1,4 @@
-https://github.com/luleill/lolomi-calc/tree/3ece28107f2c12be50cf188701e06c1e121610eb
+https://github.com/luleill/lolomi-calc/tree/8a40a0d938898cd6662aec946f0e9550d18ebd3c
 rules/ is damage/lolomi-gs/, only rules and shared rule functions.
 engine/ is llm-engine/, with host dependencies bound to module-local primitives.
 data/ is llm-data/meta-gs/, numeric catalogs and effect tables. No images are shipped.
@@ -12,3 +12,6 @@ Synced Lolomi from b18725103e95e8973d6efc02d5a074916178cf9a to d7d31e9190d89c576
 Synced from luleill/lolomi-calc (equivalent to Gitee upstream commit e3e7bcf73d02156bf123638cbf8e13890fcdaa49). The adopted scope covers Gaming calculation, Zibai normal attack damage classification, rotation and team fixes, claymore effect parameters (Lithic Blade, Beacon of the Reed Sea, Fang of the Mountain King), four public presets, and Gaming multipliers, adapted internally for Bun/TS without introducing upstream host patches or the standalone WebPanel. The upstream 49 rare characters are fully covered by the built-in MiSans font, which is explicitly added as a fallback to the existing Skia panel without extra WOFF files or HTML injection. Existing source licenses are retained.
 
 同步自 Lolomi（3ece28107f2c12be50cf188701e06c1e121610eb），涵盖八重神子星超导站场/激化轮转、神里绫华/桑多涅计算与兹白显示标题、柯莱/迪希雅/薇斯纳评分默认权重及 jx/hb/by 三份公开预设，并按 Bun/TS 完成内部适配；保留原 Mulan/MIT 许可。
+
+本模块已适配 Lolomi 原上游 luleill/lolomi-calc（固定提交 8a40a0d938898cd6662aec946f0e9550d18ebd3c，相对 3ece281），完成 Bun/TS 内部适配并保留 Mulan/MIT 许可，未采用不消费的初音图标与网页补丁。
+新增可莉、迪卢克既有体系伤害计算与数值资料，补充罗莎莉亚、提纳里评分权重及 jx/hb/by 公开预设。

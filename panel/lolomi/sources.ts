@@ -1,5 +1,7 @@
-// Names and rules from fixed upstream revision e3e7bcf73d02156bf123638cbf8e13890fcdaa49.
+// Names and rules from fixed upstream revision 8a40a0d938898cd6662aec946f0e9550d18ebd3c.
 export const nativeRules: Readonly<Record<string, () => Promise<unknown>>> = {
+  "可莉": () => import("./rules/可莉/calc_llm.ts"),
+  "迪卢克": () => import("./rules/迪卢克/calc_llm.ts"),
   "林尼": () => import("./rules/林尼/calc_llm.ts"),
   "欧洛伦": () => import("./rules/欧洛伦/calc_llm.ts"),
   "七七": () => import("./rules/七七/calc_llm.ts"),
