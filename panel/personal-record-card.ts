@@ -7,7 +7,7 @@ import { createHash, randomInt } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ImageSizeLimitError } from "@lotus-yunzai/skia";
-import { FontLibrary } from "skia-canvas";
+import { FontLibrary, loadImage } from "skia-canvas";
 import { renderGenshinCard, renderGenshinCardForChat } from "../card-render.ts";
 import { genshinGachaThemeDirectory } from "../gacha-detail-source.ts";
 import { object, text, type PanelSnapshot } from "./model.ts";
@@ -84,14 +84,30 @@ const face = async (theme: PanelTheme, name: string, qFace = true) =>
 
 export const nativeGenshinResourcesDirectory = () => Bun.env.LOTUS_GENSHIN_GACHA_RESOURCES_DIR?.trim() || nativeResources;
 
-export async function renderPersonalOverview(model: PersonalOverview, theme: PanelTheme, mode: Mode = "auto") {
+export type PersonalOverviewModel = Pick<PersonalOverview, "name" | "uid" | "rows"> & {
+  readonly avatars: readonly Pick<PersonalOverview["avatars"][number], "name" | "level" | "element" | "cons">[];
+};
+export interface PersonalOverviewAppearance {
+  readonly logoText?: string;
+  readonly sectionTitle?: string;
+  readonly footerBrand?: string;
+  readonly badge?: Uint8Array;
+  readonly portraits?: readonly (Uint8Array | undefined)[];
+  readonly portraitFit?: "contain";
+  readonly nameLabels?: boolean;
+  readonly meta?: readonly string[];
+}
+
+export async function renderPersonalOverview(model: PersonalOverviewModel, theme: PanelTheme, mode: Mode = "auto",
+  appearance?: PersonalOverviewAppearance) {
   const source = nativeGenshinResourcesDirectory();
   const assets = await readPanelTheme(source, "");
   const number = randomInt(1, 4);
+  const decode = async (bytes: Uint8Array | undefined) => bytes ? loadImage(Buffer.from(bytes)).catch(() => undefined) : undefined;
   const [background, logo, badge, portraits, family] = await Promise.all([
-    assets.picture("img", "roleCard", `bg${number}.jpg`), assets.picture("img", "other", "原神.png"),
-    model.avatars[0] && face(theme, model.avatars[0].name),
-    Promise.all(model.avatars.map(avatar => picture(theme, avatar.name, "gacha.webp"))),
+    assets.picture("img", "roleCard", `bg${number}.jpg`), appearance?.logoText === undefined ? assets.picture("img", "other", "原神.png") : undefined,
+    appearance ? decode(appearance.badge) : model.avatars[0] && face(theme, model.avatars[0].name),
+    appearance ? Promise.all(model.avatars.map((_, i) => decode(appearance.portraits?.[i]))) : Promise.all(model.avatars.map(avatar => picture(theme, avatar.name, "gacha.webp"))),
     originalFonts(source, "font", "HYWenHei-55W.ttf"),
   ]);
   return renderGenshinCard(840, 470, ctx => {
@@ -99,6 +115,7 @@ export async function renderPersonalOverview(model: PersonalOverview, theme: Pan
     fill(ctx, "#56465b", [0, 0, 840, 470]);
     if (background) ctx.drawImage(background, 0, 0, 840, 470);
     if (logo) ctx.drawImage(logo, 22, 13, 60, 60 * logo.height / logo.width);
+    if (appearance?.logoText) type(appearance.logoText, 24, 46, 22, 132, pale, "left");
     fill(ctx, "#e6d9be", [165, 26, 90, 90], 45);
     ctx.save();
     crop(ctx, 43, [167, 28, 86, 86]);
@@ -106,13 +123,14 @@ export async function renderPersonalOverview(model: PersonalOverview, theme: Pan
     ctx.restore();
     type(model.name, 210, 153, 20, 350);
     type(`UID：${model.uid}`, 210, 181, 20, 342);
+    appearance?.meta?.slice(0, 2).forEach((line, i) => type(line, 210, i === 0 ? 130 : 196, 12, 350));
     fill(ctx, "#07050f5f", [25, 205, 365, 233], 10);
     ctx.strokeStyle = "#ffffffcc";
     ctx.beginPath();
     ctx.roundRect(25, 205, 365, 233, 10);
     ctx.stroke();
     fill(ctx, "#d4b98c", [10, 198, 82, 25], 9);
-    type($t("panel.personal-record-card.text_3c5118f194"), 51, 215, 14, 72);
+    type(appearance?.sectionTitle ?? $t("panel.personal-record-card.text_3c5118f194"), 51, 215, 14, 72);
     model.rows.forEach((row, r) => row.forEach(([label, value], c) => {
       const x = 25 + (c + 0.5) * 365 / row.length;
       type(value, x, 250 + r * 53, 22, 56);
@@ -129,9 +147,11 @@ export async function renderPersonalOverview(model: PersonalOverview, theme: Pan
       ctx.fillStyle = gradient;
       ctx.fillRect(x, y + 5, 90, 165);
       const portrait = portraits[index];
-      if (portrait) ctx.drawImage(portrait, x, y - 34, 90, 90 * portrait.height / portrait.width);
+      if (portrait && appearance?.portraitFit === "contain") contain(ctx, portrait, [x + 3, y + 12, 84, 123]);
+      else if (portrait) ctx.drawImage(portrait, x, y - 34, 90, 90 * portrait.height / portrait.width);
       else type(avatar.name, x + 45, y + 84, 15, 85, "#333137");
       ctx.restore();
+      if (appearance?.nameLabels) type(avatar.name, x + 45, y + 150, 13, 86, "#333137");
       fill(ctx, "#fff", [x, y + 156, 63, 24], 4);
       type(`Lv ${avatar.level}`, x + 30, y + 174, 15, 61, "#1e1f20");
       if (avatar.cons) {
@@ -139,7 +159,7 @@ export async function renderPersonalOverview(model: PersonalOverview, theme: Pan
         type($t("panel.personal-record-card.text_3ef457527a", { "cons": avatar.cons }), x + 18, y + 154, 13, 35);
       }
     });
-    type($t("panel.personal-record-card.text_3867834e77"), 812, 454, 11, 100, "#fff", "right");
+    type(appearance?.footerBrand ?? $t("panel.personal-record-card.text_3867834e77"), 812, 454, 11, appearance ? 180 : 100, "#fff", "right");
   }, mode);
 }
 
