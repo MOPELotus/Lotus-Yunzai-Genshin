@@ -108,7 +108,8 @@ export async function renderSevenSaintsDeck(record: Pick<GenshinDeckList, "uid" 
       height: cards?.length ? (collection ? 55 : 40) + Math.ceil(cards.length / columns) * (cardH + 10) : 68 };
   });
   const collectionSummary = collection?.level ? 116 : 0;
-  const height = Math.ceil(122 + collectionSummary + measured.reduce((sum, group) => sum + group.height + 16, 0) + 25);
+  const hasDetails = deckId !== undefined || pageCount > 1;
+  const height = Math.ceil(122 + collectionSummary + measured.reduce((sum, group) => sum + group.height + 16, 0) + 25 + (hasDetails ? 22 : 0));
   return renderGenshinCard(width, height, ctx => {
     function text(value: string | number, x: number, y: number, size: number, ink = levelColor, align: CanvasTextAlign = "left", maxWidth = 395, footer = false) {
       const normalized = String(value);
@@ -201,8 +202,9 @@ export async function renderSevenSaintsDeck(record: Pick<GenshinDeckList, "uid" 
       }
       y += height + 16;
     });
-    const pageLabel = pageCount > 1 ? ` · ${page}/${pageCount}` : "";
-    const deckLabel = deckId !== undefined ? $t("panel.seven-saints-deck-card.text_a7c5f42512", { "deckId": deckId }) : "";
-    text($t("panel.seven-saints-deck-card.text_24432b1be5", { "deckLabel": deckLabel, "pageLabel": pageLabel }), width / 2, height - 16, 12, "#fff", "center", 395, true);
+    const deckLabel = deckId !== undefined ? $t("panel.seven-saints-deck-card.text_a7c5f42512", { "deckId": deckId }).replace(/\s*·\s*$/u, "") : "";
+    const pageLabel = pageCount > 1 ? `${deckLabel ? " · " : ""}${page}/${pageCount}` : "";
+    if (hasDetails) text($t("panel.seven-saints-deck-card.details", { deckLabel, pageLabel }), width / 2, height - 39, 12, levelColor, "center");
+    text($t("panel.seven-saints-deck-card.text_24432b1be5"), width / 2, height - 16, 12, "#fff", "center", 395, true);
   }, mode);
 }

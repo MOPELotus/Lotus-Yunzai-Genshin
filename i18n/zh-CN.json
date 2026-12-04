@@ -556,7 +556,7 @@
   "messages": {
     "panel.personal-abyss-summary-card.title": "深境螺旋战绩",
     "panel.personal-abyss-summary-card.schedule": "{period}（{month}）· 战斗 {count} 次",
-    "panel.personal-abyss-summary-card.footer": "Lotus-Yunzai",
+    "panel.personal-abyss-summary-card.footer": "Lotus-Yunzai · 原神",
     "achievement-card.text_1180fe9512": "缺少原神成就卡的原版背景。",
     "achievement-card.text_4262c45dc7": "说明",
     "achievement-command.text_0006d696d8": "新增",
@@ -2858,33 +2858,34 @@
     "world-boss.text_e7d0967585": "请从登录档案对应的 QQ 会话查询。",
     "world-boss.text_e8ac469478": "枫丹",
     "world-boss.text_f56f9d0212": "龙脊雪山",
-    "achievement-card.text_3867834e77": "Lotus-Yunzai",
-    "grow.card.text_3867834e77": "Lotus-Yunzai",
-    "monthly-statistics-card.text_d41c915582": "Created By Lotus-Yunzai",
-    "panel.abyss-team-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.artifact-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.avatar-card-render.text_3867834e77": "Lotus-Yunzai",
-    "panel.card.text_3867834e77": "Lotus-Yunzai",
-    "panel.damage-detail-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.group-rank-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.panel-list-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.personal-exploration-card.text_d41c915582": "Created By Lotus-Yunzai",
-    "panel.personal-hard-challenge-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.personal-record-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.personal-theater-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.seven-saints-deck-card.text_24432b1be5": "{deckLabel}Lotus-Yunzai{pageLabel}",
-    "panel.stygian-rank-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.tarot-cards-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.team-damage-card.text_3867834e77": "Lotus-Yunzai",
-    "panel.training-statistics-card.text_3867834e77": "Lotus-Yunzai",
-    "pay-log-card.text_d41c915582": "Created By Lotus-Yunzai",
-    "public-statistics-card.text_3867834e77": "Lotus-Yunzai",
-    "voice.card.text_3867834e77": "Lotus-Yunzai",
-    "wish-sim.card.text_3867834e77": "Lotus-Yunzai",
-    "wish-sim.reincarnation-card.text_155a1af781": "Lotus-Yunzai · Genshin",
+    "achievement-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "grow.card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "monthly-statistics-card.text_d41c915582": "Lotus-Yunzai · 原神",
+    "panel.abyss-team-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.artifact-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.avatar-card-render.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.damage-detail-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.group-rank-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.panel-list-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.personal-exploration-card.text_d41c915582": "Lotus-Yunzai · 原神",
+    "panel.personal-hard-challenge-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.personal-record-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.personal-theater-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.seven-saints-deck-card.text_24432b1be5": "Lotus-Yunzai · 原神",
+    "panel.stygian-rank-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.tarot-cards-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.team-damage-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "panel.training-statistics-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "pay-log-card.text_d41c915582": "Lotus-Yunzai · 原神",
+    "public-statistics-card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "voice.card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "wish-sim.card.text_3867834e77": "Lotus-Yunzai · 原神",
+    "wish-sim.reincarnation-card.text_155a1af781": "Lotus-Yunzai · 原神",
     "panel.stygian-consent.group_target_required": "请在目标群管理该群的幽境群榜授权。",
     "group-rank.refreshing": "正在读取本群{count}个原神UID的缓存面板，之后生成排行...",
-    "panel.personal-theater-card.enhanced": "已强化"
+    "panel.personal-theater-card.enhanced": "已强化",
+    "panel.seven-saints-deck-card.details": "{deckLabel}{pageLabel}"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {
@@ -4421,15 +4422,15 @@
     "world-boss.text_028a00ae63": {
       "profileId": "用户档案编号"
     },
-    "panel.seven-saints-deck-card.text_24432b1be5": {
-      "deckLabel": "牌组标签",
-      "pageLabel": "页码标签"
-    },
     "panel.personal-hard-challenge-card.empowered": {
       "names": "角色名称列表"
     },
     "panel.personal-hard-challenge-card.ordinary": {
       "names": "角色名称列表"
+    },
+    "panel.seven-saints-deck-card.details": {
+      "deckLabel": "牌组标签",
+      "pageLabel": "页码标签"
     }
   }
 }

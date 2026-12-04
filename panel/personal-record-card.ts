@@ -6,7 +6,7 @@ import { builtinResourceDirectory } from "../../../lib/builtin-resources.ts";
 import { createHash, randomInt } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ImageSizeLimitError } from "@lotus-yunzai/skia";
+import { ImageSizeLimitError, type BrandGame } from "@lotus-yunzai/skia";
 import { FontLibrary, loadImage } from "skia-canvas";
 import { renderGenshinCard, renderGenshinCardForChat } from "../card-render.ts";
 import { genshinGachaThemeDirectory } from "../gacha-detail-source.ts";
@@ -88,6 +88,7 @@ export type PersonalOverviewModel = Pick<PersonalOverview, "name" | "uid" | "row
   readonly avatars: readonly Pick<PersonalOverview["avatars"][number], "name" | "level" | "element" | "cons">[];
 };
 export interface PersonalOverviewAppearance {
+  readonly brandGame?: BrandGame;
   readonly logoText?: string;
   readonly sectionTitle?: string;
   readonly footerBrand?: string;
@@ -160,7 +161,7 @@ export async function renderPersonalOverview(model: PersonalOverviewModel, theme
       }
     });
     type(appearance?.footerBrand ?? $t("panel.personal-record-card.text_3867834e77"), 812, 454, 11, appearance ? 180 : 100, "#fff", "right");
-  }, mode);
+  }, mode, { brandGame: appearance?.brandGame });
 }
 
 function activeSince(days: number | undefined) {

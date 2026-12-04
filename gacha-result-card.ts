@@ -32,7 +32,7 @@ export function renderGenshinGachaResult(
   return renderStatusCard(title, lead, [
     $t("gacha-result-card.text_538cdf1b67"), $t("gacha-result-card.text_2c412ea583", { "value1": gameRegionDisplayName("gs", region) }),
     ...pools.map((pool) => $t("gacha-result-card.text_421c9a76a6", { "name": pool.name, "added": pool.added, "total": pool.total })),
-  ], at, options);
+  ], at, { ...options, brandGame: "原神" });
 }
 
 export function renderGenshinGachaFailure(
@@ -44,5 +44,5 @@ export function renderGenshinGachaFailure(
   },
   options?: StatusCardOptions,
 ) {
-  return renderStatusCard(title, $t("gacha-result-card.text_7a351db5c1", { "qq": qq, "profileId": profileId, "value3": failureMessages[reason] }), [], at, options);
+  return renderStatusCard(title, $t("gacha-result-card.text_7a351db5c1", { "qq": qq, "profileId": profileId, "value3": failureMessages[reason] }), [], at, { ...options, brandGame: "原神" });
 }
