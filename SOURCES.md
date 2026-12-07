@@ -11,3 +11,10 @@
 - **内置素材**：主仓托管的内置资源见 [主仓内置资源清单](https://github.com/MOPELotus/Lotus-Yunzai/tree/main/resources/builtin)。
 
 模块总览见 [README.md](README.md)。
+
+### 原神便笺素材来源
+
+- 布局模板 `daily-note-gs.html` / `daily-note-gs.css` 来自 [MOPELotus/Lotus-ReFactor](https://github.com/MOPELotus/Lotus-ReFactor/tree/e28c6df5fd6212ce5943b4a9f7fba6e2bca32653) 的 `resources/source-templates/genshin/html/player` 目录。
+- 图标沿用宿主已登记的「原神」素材，不重复搬运。
+- 原始 genshin 项目：[kissnavel/genshin](https://github.com/kissnavel/genshin)。
+- 游戏图像版权归原权利方所有，本仓库不宣称额外素材许可。

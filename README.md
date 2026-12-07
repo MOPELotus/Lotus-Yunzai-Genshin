@@ -17,3 +17,5 @@
 - 抽卡模拟模块：[wish-sim/README.md](wish-sim/README.md)
 - 练度统计模块：[grow/README.md](grow/README.md)
 - 主仓用户使用文档：[docs/user](https://github.com/MOPELotus/Lotus-Yunzai/tree/main/docs/user)
+
+- **原神**：保留既有树脂明细表及树脂、洞天宝钱、委托、派遣、周本、质变仪图标。
