@@ -12,6 +12,7 @@ const presets = {
   hb: { uid: "999999998", label: $t("panel.lolomi.presets.text_560c53cd31") },
   fz: { uid: "999999997", label: $t("panel.lolomi.presets.text_eb59a1dad8") },
   by: { uid: "999999996", label: $t("panel.lolomi.presets.text_8faaca1e02") },
+  pm: { uid: "999999995", label: $t("panel.lolomi.presets.commoner") },
 } as const;
 type PresetCode = keyof typeof presets;
 type Selection = {
@@ -39,7 +40,7 @@ export function matchPanelPreset(message: string): Selection | undefined {
   const input = /^#?(?:原神)?\s*(.+)$/u.exec(message)?.[1];
   if (!input || (!prefixed && /^[＃*%％/]/u.test(input)) || /添加|删除|表情|更新|加载|星铁|绝区零|崩坏/u.test(input)) return;
   const [target, ...parts] = input.split("换");
-  const targetHits = target!.match(/jx|hb|fz|by/gu);
+  const targetHits = target!.match(/jx|hb|fz|by|pm/gu);
   if ((targetHits?.length ?? 0) > 1) return;
   const targetCode = targetHits?.[0] as PresetCode | undefined;
   if (!prefixed && !targetCode) return;
@@ -47,7 +48,7 @@ export function matchPanelPreset(message: string): Selection | undefined {
   const donors = new Map<string, PresetCode>();
   const replacements: string[] = [];
   for (const part of parts) {
-    const hits = part.match(/jx|hb|fz|by/gu);
+    const hits = part.match(/jx|hb|fz|by|pm/gu);
     if ((hits?.length ?? 0) > 1) return;
     const code = hits?.[0] as PresetCode | undefined;
     if (!code) {

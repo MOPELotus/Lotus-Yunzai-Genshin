@@ -2885,7 +2885,8 @@
     "panel.stygian-consent.group_target_required": "请在目标群管理该群的幽境群榜授权。",
     "group-rank.refreshing": "正在读取本群{count}个原神UID的缓存面板，之后生成排行...",
     "panel.personal-theater-card.enhanced": "已强化",
-    "panel.seven-saints-deck-card.details": "{deckLabel}{pageLabel}"
+    "panel.seven-saints-deck-card.details": "{deckLabel}{pageLabel}",
+    "panel.lolomi.presets.commoner": "平民面板"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

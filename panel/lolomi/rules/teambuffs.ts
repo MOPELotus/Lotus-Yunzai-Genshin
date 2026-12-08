@@ -1,5 +1,5 @@
 // @ts-nocheck — Fixed upstream formula source. The module adapter validates inputs and outputs.
-import { getEngName } from './util.ts'
+import { getEngName, hexenCount, tianmeiBuffData } from './util.ts'
 
 /**
  * 同类型武器被动去重
@@ -56,7 +56,6 @@ const MUTEX_ARTI_PASSIVES = [
   { artiName: '悠古的磐岩', paramKey: 'panyan'   }, // 磐岩 - 结晶元素增伤35%
   { artiName: '翠绿之影', paramKey: 'fengtao'  }, // 风套 - 对应元素减抗40
   { artiName: '深林的记忆', paramKey: 'caotao'   }, // 草套 - 减草抗30%
-  { artiName: '天之美赐', paramKey: 'tianmei'  }, // 天之美赐 - 魔导队伍伤害提升40%
   { artiName: '炉火融炼之心', paramKey: 'luhuo' }, // 炉火 - 队伍星烁反应伤害提升50%
   { artiName: '教官', paramKey: 'jiaoguan' }, // 教官 - 触发反应后全队精通120
 ]
@@ -105,14 +104,6 @@ const artiEffectActive = (paramKey, params, artis) => {
   if (artis && artis[mutex.artiName] >= 4) return false
   return true
 }
-
-/**
- * 队伍魔导角色计数：队伍凑齐魔导秘仪才生效天之美赐的40增伤效果，否则只吃20增伤
- * 用于主角色非魔导，但带了魔导辅助的情况，例如 玛茜希尼
- */
-const HEXEN_TEAMMATES = ['砂糖', '尼可', '杜林', '温迪', '莫娜', '可莉', '菲谢尔', '阿贝多', '雷泽', '法尔伽', '洛恩', '布伦妮'].map(getEngName)
-const hexenCount = (params) => (params.Hexenzirkel ? 1 : 0) +
-  HEXEN_TEAMMATES.filter(n => params[`${n}_best`] || params[`${n}_mid`] || params[`${n}_low`]).length
 
 /**
  * 队伍水冰角色计数：爱可菲天赋按人数分档减水冰抗
@@ -407,11 +398,9 @@ let TeamBuff = [
     }
   },
   {
-    check: ({ params, artis }) => artiEffectActive('tianmei', params, artis),
-    title: '天之美赐：施放元素战技后附近的所有角色获得[dmg]%元素伤害加成',
-    data: {
-      dmg: ({ params }) => hexenCount(params) >= 2 ? 40 : 20
-    }
+    check: ({ params }) => !!params.tianmei,
+    title: '天之美赐：按穿戴者元素与前台元素提升[dmg]%元素伤害加成',
+    data: tianmeiBuffData()
   },
   {
     check: ({ params, artis }) => artiEffectActive('luhuo', params, artis),
@@ -818,6 +807,7 @@ let TeamBuff = [
     // 天赋E 减抗13级45，10级36
     // 2命 hydro水系加45生命  pyro火系加45攻击 geo岩系50增伤 cryo冰系60爆伤
     // 4命 普攻/重击/下落基础值增伤
+    // 专武岩峰巡歌：默认叠满，精五51.2/精一25.6元素增伤
     data: {
       kx: ({ params }) => params.Xilonen_best ? 45 : (params.Xilonen_mid || params.Xilonen_low) ? 36 : 0,
       hpPct: ({ params }) => (params.Xilonen_hydro && (params.Xilonen_best || params.Xilonen_mid)) ? 45 : 0,
@@ -923,7 +913,9 @@ let TeamBuff = [
     check: ({ params }) => params.Ororon_low || params.Ororon_mid || params.Ororon_best,
     title: '欧洛伦',
     // 6命：显象超感触发后场上角色攻击力+10%，默认满层3层30%
-    data: { atkPct: 30 }
+    data: {
+      atkPct: 30,
+    }
   },
   {
     check: ({ params }) => params.Chevreuse_low || params.Chevreuse_mid || params.Chevreuse_best,

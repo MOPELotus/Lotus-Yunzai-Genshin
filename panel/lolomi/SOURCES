@@ -1,9 +1,9 @@
-https://github.com/luleill/lolomi-calc/tree/8a40a0d938898cd6662aec946f0e9550d18ebd3c
+https://github.com/luleill/lolomi-calc/tree/408df38c48c15ac26063c113ec956e2829581b30
 rules/ is damage/lolomi-gs/, only rules and shared rule functions.
 engine/ is llm-engine/, with host dependencies bound to module-local primitives.
 data/ is llm-data/meta-gs/, numeric catalogs and effect tables. No images are shipped.
 The original Mulan PSL v2 and the more specific Yoimiya MIT notices are retained alongside these sources.
-presets/ records are derived from the four public replace/data/1/PlayerData/gs Git blobs in the same commit.
+presets/ records are derived from the five public replace/data/1/PlayerData/gs Git blobs in the same commit.
 Only the virtual preset ID and public role/equipment fields are retained. The source role aliases are from llm-data/meta-gs/character/alias.js, covered by data/LICENSE.
 artifact-rules.ts ports the six damage/lolomi-gs/<character>/artis_llm.js functions, including their original rule weights and selection order.
 
@@ -15,3 +15,5 @@ Synced from luleill/lolomi-calc (equivalent to Gitee upstream commit e3e7bcf73d0
 
 本模块已适配 Lolomi 原上游 luleill/lolomi-calc（固定提交 8a40a0d938898cd6662aec946f0e9550d18ebd3c，相对 3ece281），完成 Bun/TS 内部适配并保留 Mulan/MIT 许可，未采用不消费的初音图标与网页补丁。
 新增可莉、迪卢克既有体系伤害计算与数值资料，补充罗莎莉亚、提纳里评分权重及 jx/hb/by 公开预设。
+
+同步上游 luleill/lolomi-calc（8a40a0d938898cd6662aec946f0e9550d18ebd3c -> 408df38c48c15ac26063c113ec956e2829581b30），保留 Mulan/MIT 许可且不采用宿主猴子补丁：更新天之美赐单魔导元素门控、双魔导40%及自身/队友同名取高防叠加规则与圣遗物完整名映射；同步本项目已注册消费的初音未来自定义规则轮转及天赋数值（非官方游戏正式角色）；更新 jx/hb/fz/by 预设并新增 pm 平民预设（公开虚拟 UID 999999995，仅保留角色装备字段，不含原用户元信息）。
