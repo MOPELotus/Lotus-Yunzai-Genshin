@@ -281,7 +281,7 @@ export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client:
         if (!record || !context.user_id || !session || session.aborted || lifecycle.aborted) return;
         const { owner } = record;
         async function verify() {
-          const qq = String(context.user_id);
+          const qq = owner.qq ?? String(context.user_id);
           const { accountId, source } = owner.explicitUid ? await readOwnedGenshinUid(profiles, qq, owner.profileId, owner.uid) :
             await ownedGenshinRole(profiles, qq, owner.profileId);
           const { uid, region, gameBiz } = source.role;

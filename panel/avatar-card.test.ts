@@ -131,3 +131,18 @@ test("显式 UID 只读本人同步角色，回执在角色移除后失效", asy
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('trusted delegated panel receipt authorizes only the real actor and keeps target role/account verification',async()=>{
+ const {delegatedPanelOriginal,issueDelegatedPanelOriginal}=await import('../../../lib/delegated-panel-original.ts');
+ const directory=await mkdtemp(join(tmpdir(),'lotus-gs-delegated-original-'));const active=new AbortController();
+ const profile=(id:string)=>Bun.YAML.stringify({user:{qq:'43'},profile:{id:1},account:{stuid:id,ltuid:id,stoken:'fixture',stoken_cookie:`stuid=${id};stoken=fixture`,cookie:`account_id=${id};cookie_token=fixture`,game_roles:{gs:[{uid:'100000043',region:'cn_gf01',game_biz:'hk4e_cn'}]},current_uid:{gs:'100000043'}}});
+ try{
+  await writeFile(join(directory,'43.yaml'),profile('43'));const storage=new Map<string,string>(),photo={root:'gallery',path:['胡桃','画.png'],sha256:'a'.repeat(64)}as const;
+  const cards=createGenshinAvatarCards(createProfileStore(directory),{async fetchGenshinPersonalRecord(){throw Error('no auth HTTP')}},lock,active.signal,{theme:async()=>({...theme,async readPhoto(given){expect(given).toEqual(photo);return image.file}}),photoStorage:{async get(k){return storage.get(k)},async set(k,v){storage.set(k,v)}}});
+  const token=issueDelegatedPanelOriginal({actor:42,owner:43,bot:99,group:7,chat:'group',adapter:'onebot',signal:active.signal,current:()=>true})!;
+  await cards.rememberPanelOriginal({message_type:'group',self_id:99,user_id:43,group_id:7,isDelegated:true,[delegatedPanelOriginal]:token},11,photo,1,'100000043');
+  const quote={message_type:'group',self_id:99,user_id:42,group_id:7,groupOriginalSignal:active.signal,reply_id:11,message:[{type:'reply',id:11}],lookupReply:async()=>({user_id:99,message:[{type:'image' as const,file:'fixture'}]})};
+  expect(await cards.original(quote)).toEqual(image);for(const patch of [{user_id:43},{group_id:8},{self_id:100},{isDelegated:true}])expect(await cards.original({...quote,...patch})).toBeUndefined();
+  await writeFile(join(directory,'43.yaml'),profile('44'));expect(await cards.original(quote)).toBeUndefined();expect(storage.size).toBe(1);
+ }finally{active.abort();await rm(directory,{recursive:true,force:true})}
+});

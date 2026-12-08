@@ -1,7 +1,8 @@
+import { delegatedPanelOriginalGrant, isOriginalProfileOwner, type DelegatedPanelOriginalContext } from '../../../lib/delegated-panel-original.ts';
 import type { MessageEvent } from "../../../lib/messages.ts";
 import { isPanelPhoto, type PanelPhoto } from "./theme.ts";
 
-export type AvatarPhotoContext = Partial<Pick<MessageEvent, "self_id" | "user_id" | "group_id" |
+export type AvatarPhotoContext = DelegatedPanelOriginalContext & Partial<Pick<MessageEvent, "self_id" | "user_id" | "group_id" |
   "isDelegated" | "privateCredentialSignal" | "message_id" | "reply_id" | "lookupReply" | "lookupMediaReply">> & {
   readonly adapter?: string;
   readonly message_type?: string;
@@ -10,6 +11,7 @@ export type AvatarPhotoContext = Partial<Pick<MessageEvent, "self_id" | "user_id
 };
 
 interface Owner {
+  readonly qq?: string;
   readonly profileId: number;
   readonly uid: string;
   readonly region: string;
@@ -38,8 +40,10 @@ function positive(value: number | undefined): value is number {
 }
 
 function scope(context: AvatarPhotoContext): { adapter: "onebot" | "milky"; address: string } | undefined {
-  const { message_type: chat, self_id: bot, user_id: owner, group_id: group } = context;
-  if (context.isDelegated || context.privateCredentialSignal?.aborted || context.groupOriginalSignal?.aborted ||
+  const grant = delegatedPanelOriginalGrant(context);
+  const { message_type: chat, self_id: bot, group_id: group } = context;
+  const owner = grant?.actor ?? context.user_id;
+  if ((context.isDelegated && !grant) || context.privateCredentialSignal?.aborted || context.groupOriginalSignal?.aborted ||
       !positive(bot) || !positive(owner) || (chat !== "group" && chat !== "private")) return;
   const peer = chat === "group" ? group : owner;
   if (!positive(peer)) return;
@@ -61,6 +65,7 @@ function decode(value: unknown, now: number): Receipt | undefined {
     const owner = record?.owner;
     if (record && owner && isPanelPhoto(record.photo) && positive(owner.profileId) && owner.profileId <= 255 &&
         [owner.uid, owner.region, owner.gameBiz, owner.accountId].every(field => typeof field === "string" && field.length <= 64) &&
+        (owner.qq === undefined || isOriginalProfileOwner(owner.qq)) &&
         (owner.explicitUid === undefined || owner.explicitUid === true) &&
         (record.source === "card" || record.source === "request") && positive(record.expiresAt) &&
         record.expiresAt > now && record.expiresAt <= now + lifetime * 1000) return record as Receipt;
@@ -94,6 +99,8 @@ export function createAvatarPhotoLedger(storage: AvatarPhotoStorage, signal: Abo
       const sent = messageNumber(confirmed, room.adapter);
       if (sent === undefined) return;
       const received = messageNumber(context.message_id, room.adapter);
+      const grant = delegatedPanelOriginalGrant(context);
+      owner = grant ? { ...owner, qq: String(grant.owner) } : owner;
       const expiresAt = now() + lifetime * 1000;
       await Promise.all([
         save(`${room.address}:${sent}`, { photo, owner, source: "card", expiresAt }),
@@ -104,7 +111,7 @@ export function createAvatarPhotoLedger(storage: AvatarPhotoStorage, signal: Abo
     async find(context: AvatarPhotoContext) {
       const room = scope(context);
       const session = context.message_type === "group" ? context.groupOriginalSignal : context.privateCredentialSignal;
-      if (signal.aborted || !room || !session || session.aborted || typeof context.message === "string" ||
+      if (context.isDelegated || signal.aborted || !room || !session || session.aborted || typeof context.message === "string" ||
           (!context.lookupMediaReply && !context.lookupReply)) return;
       const sources = context.message?.filter(part => part.type === "reply");
       const ref = sources?.[0]?.id;
