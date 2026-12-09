@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
 import type { createAtlasRuntimeCatalog } from "@lotus-yunzai/atlas/catalog";
 import { MigrationSourceFileError, readMigrationSourceFile } from "../../lib/migration-files.ts";
+import { AchievementSnapshotError, parseNativeAchievementArchive, readNativeAchievementSnapshot, type AchievementSessionIdentity, type NativeAchievementSnapshot } from './achievement-native-snapshot.ts';
 
 type Atlas = Awaited<ReturnType<ReturnType<typeof createAtlasRuntimeCatalog>["read"]>>;
 type Category = NonNullable<Atlas["pages"][number]["achievementCategories"]>[number];
@@ -167,6 +168,37 @@ export function createAchievementProgressStore(directory: string, legacyDirector
       validate(uid);
       return load(await archive.read(qq, uid), uid);
     },
+    async readNative(qq: string, uid: string) {
+      validate(uid);
+      const value = await archive.read(qq, uid);
+      await load(value, uid);
+      const native = parseNativeAchievementArchive(record(value)?.native, uid);
+      if (native && native.identity.qq !== qq) throw new AchievementSnapshotError('identity');
+      return native;
+    },
+    async mergeNative(identity: AchievementSessionIdentity, snapshot: NativeAchievementSnapshot, verify: () => Promise<void>) {
+      validate(identity.uid);
+      // Snapshot state lives in a module-private WeakMap. Uploaded JSON cannot
+      // reach this path by claiming a trusted source or a completeness flag.
+      const native = readNativeAchievementSnapshot(snapshot, identity);
+      return archive.update(identity, verify, async value => {
+        const done = await load(value, identity.uid);
+        const previousNative = parseNativeAchievementArchive(record(value)?.native, identity.uid);
+        if (previousNative && (previousNative.identity.qq !== identity.qq || previousNative.identity.region !== identity.region)) throw new AchievementSnapshotError('identity');
+        if (previousNative && previousNative.observedAt > native.observedAt) throw new AchievementSnapshotError('sequence');
+        let added = 0;
+        for (const item of native.entries) {
+          if (item.status !== 2 && item.status !== 3) continue;
+          const previous = done[item.id];
+          if (!previous) added++;
+          if (!previous || previous.source === 'series-inferred') {
+            done[item.id] = { id: item.id, date: date(item.finishTimestamp) || previous?.date || '', status: item.status, source: 'native-session' };
+          }
+        }
+        return { document: { ...record(value), version: 1, uid: identity.uid, updatedAt: new Date().toISOString(), done, native },
+          result: { scanned: native.entries.length, added } };
+      });
+    },
     async merge(identity: { qq: string; uid: string }, input: ReturnType<typeof parseAchievementExport>, categories: readonly Category[],
       verify: () => Promise<void>) {
       validate(identity.uid);
@@ -189,7 +221,7 @@ export function createAchievementProgressStore(directory: string, legacyDirector
           }
         }
         const result = { scanned: input.scanned, completedInput: input.entries.length, added, duplicate, unknown, inferred, touched: [...touched] };
-        return added || inferred ? { document: { version: 1, uid: identity.uid, updatedAt: new Date().toISOString(), done }, result } : { result };
+        return added || inferred ? { document: { ...record(value), version: 1, uid: identity.uid, updatedAt: new Date().toISOString(), done }, result } : { result };
       });
     },
   };
