@@ -551,6 +551,10 @@
     "group-rank": {
       "description": "原神群面板排行的成员登记校验、数据拉取与排行查询",
       "source": "plugins/genshin/panel/group-rank.ts"
+    },
+    "gacha.error": {
+      "description": "抽卡更新失败诊断",
+      "source": "index.ts"
     }
   },
   "messages": {
@@ -2887,7 +2891,24 @@
     "panel.personal-theater-card.enhanced": "已强化",
     "panel.seven-saints-deck-card.details": "{deckLabel}{pageLabel}",
     "panel.tarot-cards-card.scanSummary": "扫描结果：共 {total} 个候选，已校验 {scanned} 个，未完成 {failed} 个。",
-    "panel.tarot-cards.scanIncomplete": "本次共 {total} 个待查候选，已成功读取并校验 {scanned} 个，另有 {failed} 个未完成。目前暂未发现确认可交换的匹配，但因读取未完整，不足以断言全群无人可换，请稍后重试。"
+    "panel.tarot-cards.scanIncomplete": "本次共 {total} 个待查候选，已成功读取并校验 {scanned} 个，另有 {failed} 个未完成。目前暂未发现确认可交换的匹配，但因读取未完整，不足以断言全群无人可换，请稍后重试。",
+    "gacha.error.login-required": "登录状态无效，请使用 #扫码登录{profileId} 重新登录",
+    "gacha.error.role-missing": "当前档案未检测到该游戏角色信息，无法同步",
+    "gacha.error.auth-failed": "认证未通过，请稍后重试",
+    "gacha.error.network": "网络连接异常中断，请检查网络后重试",
+    "gacha.error.timeout": "请求官方接口超时，请稍后重新发起",
+    "gacha.error.service": "官方服务暂不可用或正在维护，请稍后重试",
+    "gacha.error.rate-limited": "请求过于频繁，请稍后重试",
+    "gacha.error.risk": "触发风控或安全验证，请暂勿频繁尝试",
+    "gacha.error.profile-changed": "档案绑定的角色信息发生变动，请重新发起更新",
+    "gacha.error.data-invalid": "返回数据或协议格式不匹配，已记录诊断信息",
+    "gacha.error.storage": "本地数据读取或保存失败，若持续出现请联系维护者排查",
+    "gacha.error.proxy": "更新所需的网络代理或通道不可用，请检查网络配置",
+    "gacha.error.busy": "已有相同的更新任务正在执行中，请勿重复操作",
+    "gacha.error.unsupported": "当前游戏版本或所选区服暂不支持",
+    "gacha.error.render": "记录图片生成失败，可稍后重新尝试查询本地记录",
+    "gacha.error.api-rejected": "官方接口拒绝了本次请求，已记录返回错误码",
+    "gacha.error.unknown": "更新过程未完成，已记录异常诊断信息"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

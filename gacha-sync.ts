@@ -1,3 +1,4 @@
+import { gachaDiagnosticStage } from '../../packages/hoyo-client/gacha-diagnostics.ts';
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -41,6 +42,7 @@ export function createGenshinGachaSync(
         options.signal?.throwIfAborted();
       }
 
+      gachaDiagnosticStage('archive-write');
       const result = await history.merge({ qq, uid }, latest, verifyProfile, publishRepair);
       const received = new Map(latest.pools.map(({ type, records }) => [type, records.length]));
       const pools = result.pools.map((pool) => ({ ...pool, received: received.get(pool.type) ?? 0 }));
