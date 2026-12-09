@@ -89,6 +89,7 @@ export function collectNativeAchievements(ownerInput: AchievementSessionIdentity
   const owner = identity(ownerInput), entries = new Map<number, StoredNativeAchievement>();
   const encodeFields = (items: NativeAchievementEntry['unknownFields']): StoredField[] => items.map(item => ({ ...item, bytes: item.bytes.toString('base64') }));
   let full = false, ended = false, secondaryUintList: readonly number[] = [], unknownFields: readonly StoredField[] = [];
+  let observedAt: string | undefined;
   const incrementalUnknownFields: StoredField[] = [];
   return {
     acceptFrame(frame: Uint8Array): boolean {
@@ -108,7 +109,13 @@ export function collectNativeAchievements(ownerInput: AchievementSessionIdentity
         }
         for (const [id, item] of staged) entries.set(id, item);
         if (entries.size > 20_000) return fail('entry');
-        if (message.kind === 'full') { full = true; secondaryUintList = [...message.secondaryUintList]; unknownFields = encodeFields(message.unknownFields); }
+        if (message.kind === 'full') {
+          full = true;
+          // Order snapshots by receipt of their full baseline, not by when a
+          // slower session eventually finishes validation and seals its data.
+          observedAt = new Date().toISOString();
+          secondaryUintList = [...message.secondaryUintList]; unknownFields = encodeFields(message.unknownFields);
+        }
         else {
           incrementalUnknownFields.push(...encodeFields(message.unknownFields));
           if (incrementalUnknownFields.length > 20_000) return fail('entry');
@@ -118,12 +125,12 @@ export function collectNativeAchievements(ownerInput: AchievementSessionIdentity
     },
     abort() { ended = true; },
     seal(serverRole: { uid: string; region: string }): NativeAchievementSnapshot {
-      if (ended || !full) return fail('sequence');
+      if (ended || !full || observedAt === undefined) return fail('sequence');
       ended = true;
       if (serverRole.uid !== owner.uid || serverRole.region !== owner.region) return fail('identity');
       const handle: NativeAchievementSnapshot = Object.freeze({ kind: 'genshin-native-snapshot' });
       const data: NativeAchievementArchive = { version: 1, source: 'native-session', build: 'CNRELWin7.2.0', identity: owner,
-        observedAt: new Date().toISOString(), entries: [...entries.values()], secondaryUintList, unknownFields, incrementalUnknownFields };
+        observedAt, entries: [...entries.values()], secondaryUintList, unknownFields, incrementalUnknownFields };
       snapshots.set(handle, parseNativeAchievementArchive(data, owner.uid)!);
       return handle;
     },

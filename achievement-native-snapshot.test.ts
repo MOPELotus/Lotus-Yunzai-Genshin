@@ -109,3 +109,16 @@ test('an older completed read cannot overwrite a newer saved native snapshot', a
   await expect(store.mergeNative(owner, older, async () => {})).rejects.toThrow(AchievementSnapshotError);
   expect(await readFile(file, 'utf8')).toBe(before);
 }));
+test('a delayed seal cannot make an older full baseline overwrite a newer saved read', async () => fixture(async (_dir, store, file) => {
+  const slow = collectNativeAchievements(owner);
+  slow.acceptFrame(frame(blob(9, entry(10, 1, 2))));
+  await Bun.sleep(5);
+  const newer = candidate();
+  await store.mergeNative(owner, newer, async () => {});
+  const before = await readFile(file, 'utf8');
+  const delayed = slow.seal(server);
+  expect(readNativeAchievementSnapshot(delayed, owner).observedAt < readNativeAchievementSnapshot(newer, owner).observedAt).toBe(true);
+  await expect(store.mergeNative(owner, delayed, async () => {})).rejects.toThrow(AchievementSnapshotError);
+  expect(await readFile(file, 'utf8')).toBe(before);
+  expect((await store.readNative(owner.qq, owner.uid))!.entries.find(row => row.id === 10)!.currentProgress).toBe(10);
+}));
