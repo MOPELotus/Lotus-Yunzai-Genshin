@@ -19,3 +19,5 @@
 - 主仓用户使用文档：[docs/user](https://github.com/MOPELotus/Lotus-Yunzai/tree/main/docs/user)
 
 - **原神**：保留既有树脂明细表及树脂、洞天宝钱、委托、派遣、周本、质变仪图标。
+
+原生成就读取开发中：已具备当前构建协议解码基础，尚未提供账号自动读取。
