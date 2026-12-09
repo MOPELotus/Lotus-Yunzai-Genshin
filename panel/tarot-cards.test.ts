@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProfileStore } from "@lotus-yunzai/account";
@@ -105,11 +105,11 @@ test("圣牌群匹配只用该网关和群的有效本人档案，方向、余�
   expect(reads).toBe(0);
   expect(await command(collect, { user_id: 43, message_type: "private", privateCredentialSignal: commonSignal })).toEqual({ type: "image", file: drawings });
   expect(await Bun.file(join(cache, "onebot/88/77/43.json")).exists()).toBe(false);
-  expect(await command(exchange, context(42))).toContain("暂无可互相交换");
+  expect(await command(exchange, context(42))).toEqual({ type: "image", file: drawings });
   await command(collect, context(43, 78));
   await command(collect, context(44, 77, 89));
   await command(collect, context(44, 77, 88, "milky"));
-  expect(await command(exchange, context(42))).toContain("暂无可互相交换");
+  expect(await command(exchange, context(42))).toEqual({ type: "image", file: drawings });
   for (const qq of [43, 44, 45]) await command(collect, context(qq));
   expect(await command(exchange, context(46))).toContain("已全部收集");
   expect(await command(exchange, context(47))).toContain("没有可用于交换的重复");
@@ -141,9 +141,9 @@ test("圣牌群匹配只用该网关和群的有效本人档案，方向、余�
   expect(await command(exchange, context(42))).toContain("群成员或原神档案已变化");
   fault = undefined;
   expect(await command(exchange, context(42))).toEqual({ type: "image", file: drawings });
-  expect(renderPage).toMatchObject({ matches: [{ qq: 43 }] });
+  expect(renderPage).toMatchObject({ matches: [{ qq: 44 }, { qq: 43 }] });
   clock += 30 * 24 * 60 * 60 * 1000 + 1;
-  expect(await command(exchange, context(42))).toContain("暂无可互相交换");
+  expect(await command(exchange, context(42))).toEqual({ type: "image", file: drawings });
 }));
 
 test("读取后的账号切换、退群与连接断开均不交付旧圣牌", () => fixture(async (directory, profiles) => {
@@ -188,3 +188,57 @@ test("named-tarot-offer", () => {
   const noReturn = readTarotCollection(album([card("恋人", 0), card("正义", 1)]))!;
   expect(matchTarotTrade(tradeCards(own), noReturn, identity, "恋人", own)).toBeUndefined();
 });
+
+test('live tarot exchange discovers group profiles without prior queries, chooses best owned slot and deduplicates UIDs',()=>fixture(async(directory,profiles)=>{
+ for(const qq of [42,43,44,45,99])await writeFile(join(directory,`${qq}.yaml`),profile(qq,qq===44?uid(53):qq===45?'800004045':uid(qq)));
+ const second=Bun.YAML.parse(profile(43,uid(53))) as {profile:{id:number}};second.profile.id=2;await writeFile(join(directory,'43-2.yaml'),Bun.YAML.stringify(second));
+ const reads:string[]=[],seenManual:boolean[]=[];let page:TarotCardPage|undefined;
+ const {captchaManualAllowed,withCaptchaInteraction}=await import('../../../packages/hoyo-client/captcha.ts');
+ const run=createGenshinTarotCards(join(directory,'groups'),profiles,{async fetchGenshinTarotCollection(source){reads.push(`${source.qq}:${source.profileId}`);seenManual.push(captchaManualAllowed());return {revision:source.revision,refreshedCookie:false,collection:source.qq==='42'?album([card('恋人',4),card('正义',0),card('审判',0)]):source.role.uid===uid(53)?album([card('恋人',0),card('正义',4),card('审判',3)]):album([card('恋人',0),card('正义',2),card('审判',0)])};}},lockFile,commonSignal,{async render(value){page=value;return{png:drawings,engine:{}as never};}});
+ const context={user_id:42,self_id:88,group_id:77,message_type:'group',groupActivitySignal:commonSignal,async listCurrentGroupMembers(){return[88,42,43,44,45].map(id=>({id}));}};
+ expect(await withCaptchaInteraction(()=>true,()=>run(exchange,context))).toEqual({type:'image',file:drawings});
+ expect(reads[0]).toBe('42:1');expect(reads.slice(1).sort()).toEqual(['43:1','43:2']);expect(seenManual).toEqual([true,false,false]);expect(page).toMatchObject({matches:[{qq:43,uid:uid(53),score:3}],scan:{total:2,scanned:2,failed:0}});
+ expect(await Bun.file(join(directory,'groups/onebot/88/77/43.json')).exists()).toBe(false);
+}));
+
+test('live peer reads isolate failure, allow credential renewal, and bound concurrent requests',()=>fixture(async(directory,profiles)=>{
+ for(const qq of [42,43,44,45,46,47])await writeFile(join(directory,`${qq}.yaml`),profile(qq));
+ let active=0,maximum=0;const reads:number[]=[];let page:TarotCardPage|undefined;
+ const run=createGenshinTarotCards(join(directory,'groups'),profiles,{async fetchGenshinTarotCollection(source){const qq=Number(source.qq);reads.push(qq);active++;maximum=Math.max(maximum,active);try{await Bun.sleep(4);if(qq===44)throw Error('expired fixture');let revision=source.revision;if(qq===43){const updated=await profiles.saveRefreshedCredentials(source.qq,source.profileId,source.revision,{cookie:source.account.cookie.replace('cookie_token=fixture','cookie_token=renewed'),ltoken:source.account.ltoken});revision=updated.revision;}return{revision,refreshedCookie:qq===43,collection:qq===42?album([card('恋人',3),card('正义',0)]):album([card('恋人',0),card('正义',3)])};}finally{active--;}}},lockFile,commonSignal,{async render(value){page=value;return{png:drawings,engine:{}as never};}});
+ const result=await run(exchange,{user_id:42,self_id:88,group_id:77,message_type:'group',groupActivitySignal:commonSignal,async listCurrentGroupMembers(){return[88,42,43,44,45,46,47].map(id=>({id}));}});
+ expect(result).toEqual({type:'image',file:drawings});expect(maximum).toBe(3);expect(reads).toHaveLength(6);expect(page).toMatchObject({scan:{total:5,scanned:4,failed:1}});if(!page||!('matches'in page))throw Error('expected matches');expect(page.matches.map(x=>x.qq)).toEqual([43,45,46,47]);
+}));
+
+test('live scan timeout cannot claim an empty full group and caller cancellation stops delivery',()=>fixture(async(directory,profiles)=>{
+ for(const qq of [42,43,44,45,46])await writeFile(join(directory,`${qq}.yaml`),profile(qq));let renders=0;let peerReads=0;
+ const waiting={async fetchGenshinTarotCollection(source:Awaited<ReturnType<typeof profiles.requestContext>>,options:{signal?:AbortSignal}={}){if(source.qq!=='42'){peerReads++;await new Promise<void>((resolve,reject)=>{if(options.signal?.aborted)reject(options.signal.reason);else options.signal?.addEventListener('abort',()=>reject(options.signal!.reason),{once:true});});}return{revision:source.revision,refreshedCookie:false,collection:album([card('恋人',3),card('正义',0)])};}};
+ const context={user_id:42,self_id:88,group_id:77,message_type:'group',groupActivitySignal:commonSignal,async listCurrentGroupMembers(){return[88,42,43,44,45,46].map(id=>({id}));}};
+ const run=createGenshinTarotCards(join(directory,'groups'),profiles,waiting,lockFile,commonSignal,{scanTimeoutMs:100,peerTimeoutMs:100,async render(){renders++;return{png:drawings,engine:{}as never};}});
+ const result=await run(exchange,context);expect(typeof result).toBe('string');expect(String(result)).not.toContain('暂无可互相交换');expect(renders).toBe(0);expect(peerReads).toBeLessThanOrEqual(3);
+ peerReads=0;const capped=createGenshinTarotCards(join(directory,'capped'),profiles,waiting,lockFile,commonSignal,{scanTimeoutMs:100,peerTimeoutMs:10,maxPeerRequests:1,async render(){renders++;return{png:drawings,engine:{}as never};}});expect(typeof await capped(exchange,context)).toBe('string');expect(peerReads).toBe(1);expect(renders).toBe(0);
+ const cancelled=new AbortController();let count=0;const cancel=createGenshinTarotCards(join(directory,'cancel'),profiles,{async fetchGenshinTarotCollection(source){if(source.qq!=='42'){count++;cancelled.abort();throw Error('cancelled fixture');}return{revision:source.revision,refreshedCookie:false,collection:album([card('恋人',3),card('正义',0)])};}},lockFile,commonSignal,{async render(){renders++;return{png:drawings,engine:{}as never};}});
+ expect(await cancel(exchange,{...context,groupActivitySignal:cancelled.signal})).toBeUndefined();expect(count).toBeLessThanOrEqual(3);expect(renders).toBe(0);
+}));
+
+test('peer identity changes during official read are excluded while unaffected members still match',()=>fixture(async(directory,profiles)=>{
+ for(const qq of [42,43,44])await writeFile(join(directory,`${qq}.yaml`),profile(qq));let page:TarotCardPage|undefined;
+ const run=createGenshinTarotCards(join(directory,'groups'),profiles,{async fetchGenshinTarotCollection(source){if(source.qq==='43')await writeFile(join(directory,'43.yaml'),profile(43,uid(53)));return{revision:source.revision,refreshedCookie:false,collection:source.qq==='42'?album([card('恋人',3),card('正义',0)]):album([card('恋人',0),card('正义',3)])};}},lockFile,commonSignal,{async render(value){page=value;return{png:drawings,engine:{}as never};}});
+ expect(await run(exchange,{user_id:42,self_id:88,group_id:77,message_type:'group',groupActivitySignal:commonSignal,async listCurrentGroupMembers(){return[88,42,43,44].map(id=>({id}));}})).toEqual({type:'image',file:drawings});expect(page).toMatchObject({matches:[{qq:44}],scan:{total:2,scanned:1,failed:1}});
+}));
+
+test('overlapping exchanges share the same three peer read permits and queued cancellation does not leak permits',()=>fixture(async(directory,profiles)=>{
+ for(const qq of [42,43,44,45,46,47])await writeFile(join(directory,`${qq}.yaml`),profile(qq));let active=0,peak=0;
+ const run=createGenshinTarotCards(join(directory,'groups'),profiles,{async fetchGenshinTarotCollection(source,options){if(source.qq!=='42'){active++;peak=Math.max(peak,active);try{await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,20);options?.signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(options.signal!.reason);},{once:true});});}finally{active--;}}return{revision:source.revision,refreshedCookie:false,collection:source.qq==='42'?album([card('恋人',3),card('正义',0)]):album([card('恋人',0),card('正义',3)])};}},lockFile,commonSignal,{async render(){return{png:drawings,engine:{}as never};}});
+ const context={user_id:42,self_id:88,group_id:77,message_type:'group',groupActivitySignal:commonSignal,async listCurrentGroupMembers(){return[88,42,43,44,45,46,47].map(id=>({id}));}};
+ const results=await Promise.all([run(exchange,context),run(exchange,{...context,group_id:78})]);expect(results).toEqual([{type:'image',file:drawings},{type:'image',file:drawings}]);expect(peak).toBe(3);expect(active).toBe(0);
+ const abort=new AbortController();const queue=run(exchange,{...context,group_id:79,groupActivitySignal:abort.signal});const survivor=run(exchange,{...context,group_id:80});setTimeout(()=>abort.abort(),15);expect(await queue).toBeUndefined();expect(await survivor).toEqual({type:'image',file:drawings});expect(active).toBe(0);expect(peak).toBe(3);
+}));
+
+
+test('broken legacy group snapshots cannot block live exchange while collection keeps its archive contract',()=>fixture(async(directory,profiles)=>{
+ for(const qq of [42,43])await writeFile(join(directory,`${qq}.yaml`),profile(qq));const cache=join(directory,'groups'),groupDirectory=join(cache,'onebot/88/77');await mkdir(groupDirectory,{recursive:true});await writeFile(join(groupDirectory,'42.json'),'broken legacy own archive');await writeFile(join(groupDirectory,'43.json'),'broken legacy peer archive');let page:TarotCardPage|undefined;
+ const run=createGenshinTarotCards(cache,profiles,{async fetchGenshinTarotCollection(source){return{revision:source.revision,refreshedCookie:false,collection:source.qq==='42'?album([card('恋人',3),card('正义',0)]):album([card('恋人',0),card('正义',3)])};}},lockFile,commonSignal,{async render(value){page=value;return{png:drawings,engine:{}as never};}});
+ const context={user_id:42,self_id:88,group_id:77,message_type:'group',groupActivitySignal:commonSignal,async listCurrentGroupMembers(){return[88,42,43].map(id=>({id}));}};
+ expect(await run(exchange,context)).toEqual({type:'image',file:drawings});expect(page).toMatchObject({matches:[{qq:43}],scan:{total:1,scanned:1,failed:0}});expect(await readFile(join(groupDirectory,'42.json'),'utf8')).toBe('broken legacy own archive');expect(await readFile(join(groupDirectory,'43.json'),'utf8')).toBe('broken legacy peer archive');
+ expect(typeof await run(collect,context)).toBe('string');expect(await run(collect,{...context,group_id:78})).toEqual({type:'image',file:drawings});expect(JSON.parse(await readFile(join(cache,'onebot/88/78/42.json'),'utf8'))).toMatchObject({qq:42,uid:uid(42)});
+}));

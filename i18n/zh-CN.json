@@ -2353,7 +2353,7 @@
     "panel.talent-refresh.text_f879a9c364": "原神米游社查询已达今日上限。",
     "panel.tarot-cards-card.text_10b602f001": "TA 给你",
     "panel.tarot-cards-card.text_267b66ab26": "本群找到 {length} 位可交换群友",
-    "panel.tarot-cards-card.text_42d5ecce9e": "仅匹配本群近 30 天查询过 #月谕圣牌 的用户，请双方确认交换数量。",
+    "panel.tarot-cards-card.text_42d5ecce9e": "按本群已绑定档案即时匹配，实际交换前请双方确认圣牌数量。",
     "panel.tarot-cards-card.text_43b1fb842a": "可互换 {score} 种",
     "panel.tarot-cards-card.text_6003828783": "已收集 {collected} / {total}",
     "panel.tarot-cards-card.text_67d82df6d0": "对方缺少的牌",
@@ -2380,7 +2380,7 @@
     "panel.tarot-cards.text_d56691e7f6": "月谕圣牌群交换登记",
     "panel.tarot-cards.text_dbd093cee6": "档案的登录凭据与账号不一致，请重新登录。",
     "panel.tarot-cards.text_f045e07b22": "月谕圣牌交换",
-    "panel.tarot-cards.text_f6d602261a": "本群暂无可互相交换的「月谕圣牌」用户。\n提示：需要群友先查询过 #月谕圣牌，才会进入本群交换匹配范围。",
+    "panel.tarot-cards.text_f6d602261a": "已扫描本群当前已绑定的有效国服原神档案，暂未找到可互换的月谕圣牌。未绑定档案的群友已自动跳过。",
     "panel.tarot-cards.text_f995196746": "暂未获得「月谕圣牌」收藏数据。",
     "panel.team-damage-card.text_0cc6b0da25": "评级",
     "panel.team-damage-card.text_144a327039": "装备",
@@ -2886,7 +2886,9 @@
     "group-rank.refreshing": "正在读取本群{count}个原神UID的缓存面板，之后生成排行...",
     "panel.personal-theater-card.enhanced": "已强化",
     "panel.seven-saints-deck-card.details": "{deckLabel}{pageLabel}",
-    "panel.lolomi.presets.commoner": "平民面板"
+    "panel.lolomi.presets.commoner": "平民面板",
+    "panel.tarot-cards-card.scanSummary": "扫描结果：共 {total} 个候选，已校验 {scanned} 个，未完成 {failed} 个。",
+    "panel.tarot-cards.scanIncomplete": "本次共 {total} 个待查候选，已成功读取并校验 {scanned} 个，另有 {failed} 个未完成。目前暂未发现确认可交换的匹配，但因读取未完整，不足以断言全群无人可换，请稍后重试。"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

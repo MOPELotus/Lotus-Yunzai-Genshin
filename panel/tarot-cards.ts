@@ -1,14 +1,14 @@
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
-import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { gameCommandProfileId, MAX_PROFILE_ID, ProfileError, type createProfileStore, type ProfileRequestContext } from "@lotus-yunzai/account";
+import { createGroupRankRefresh, gameCommandProfileId, MAX_PROFILE_ID, ProfileError, type createProfileStore, type ProfileRequestContext } from "@lotus-yunzai/account";
 import { GameRecordRequestError, genshinCnRecordRegion, HoyoRequestError, type createProfileHoyoClient } from "@lotus-yunzai/hoyo-client";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
 import { ownedGenshinRole, type GenshinRoleProfiles } from "../owned-role.ts";
 import type { GroupRankContext } from "./group-rank.ts";
 import { object } from "./model.ts";
+import { withCaptchaInteraction } from "../../../packages/hoyo-client/captcha.ts";
 import { renderTarotCards, type TarotCardPage } from "./tarot-cards-card.ts";
 import { matchTarotTrade, readTarotCollection, tarotCount, tradeCards, writeTarotCollection, type TarotMatch } from "./tarot-cards-model.ts";
 
@@ -39,13 +39,14 @@ export function matchGenshinTarotCards(message: string): TarotCommand | undefine
   return { cardName: undefined, exchange: /^(?:交换|互换|换牌)$/u.test(match[1] ?? ""), profileId: gameCommandProfileId("gs", match[2] ?? match[4]), uid: match[3] };
 }
 
-type TarotProfiles = GenshinRoleProfiles & Pick<ReturnType<typeof createProfileStore>, "loginIdentity">;
+type TarotProfiles = GenshinRoleProfiles & Pick<ReturnType<typeof createProfileStore>, "loginIdentity" | "listCheckinProfiles">;
 type TarotClient = Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinTarotCollection">;
 interface TarotContext extends GroupRankContext {
   readonly sender?: Readonly<Record<string, unknown>>;
   readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
   readonly privateCredentialSignal?: AbortSignal;
 }
+interface FreshPeer { readonly album: NonNullable<ReturnType<typeof readTarotCollection>>; readonly profileId: number; readonly uid: string; readonly region: string; readonly login: string; readonly revision: string; readonly accountId: string }
 interface GroupScope { readonly adapter: "milky" | "onebot"; readonly bot: number; readonly group: number; readonly user: number }
 const positive = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
@@ -92,16 +93,17 @@ function cachedCollection(input: unknown, scope: GroupScope, qq: number, time: n
 }
 
 export function createGenshinTarotCards(directory: string, profiles: TarotProfiles, client: TarotClient,
-  lockFile: AcquireRoleArchiveLock, lifecycle: AbortSignal, { now = Date.now, render = renderTarotCards } = {}) {
+  lockFile: AcquireRoleArchiveLock, lifecycle: AbortSignal, { now = Date.now, render = renderTarotCards, scanTimeoutMs = 45_000, peerTimeoutMs = 12_000, maxPeerRequests = 200 } = {}) {
+  const refreshPeers = createGroupRankRefresh(3);
   const archiveDirectory = (scope: GroupScope) => join(directory, scope.adapter, String(scope.bot));
   const archive = (scope: GroupScope) => createRoleJsonArchive(archiveDirectory(scope), lockFile, {
     subject: $t("panel.tarot-cards.text_d56691e7f6"), lockSuffix: "tarot-collection", maxBytes: 128 * 1024, rejectNull: true,
   });
 
-  async function stillPeer(qq: number, row: NonNullable<ReturnType<typeof cachedCollection>>) {
+  async function stillPeer(qq: number, row: FreshPeer) {
     try {
-      const { source } = await ownedGenshinRole(profiles, String(qq), row.profileId);
-      return source.role.uid === row.uid && source.role.region === row.region && source.role.gameBiz === "hk4e_cn" &&
+      const { source, accountId } = await ownedGenshinRole(profiles, String(qq), row.profileId);
+      return source.revision === row.revision && accountId === row.accountId && source.role.uid === row.uid && source.role.region === row.region && source.role.gameBiz === "hk4e_cn" &&
         await profiles.loginIdentity(String(qq), row.profileId) === row.login;
     } catch {
       return false;
@@ -120,8 +122,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
     if (command.exchange && !scope) return $t("panel.tarot-cards.text_d0a6f84e81");
     const { profileId } = command;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.tarot-cards.text_3dd62228d2");
-    const session = privateSession ?? groupSession;
-    const signal = session ? AbortSignal.any([lifecycle, session]) : lifecycle;
+    const signal = AbortSignal.any([lifecycle, ...[privateSession, groupSession].filter((entry): entry is AbortSignal => entry !== undefined)]);
     const qq = String(user);
 
     try {
@@ -152,7 +153,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
       if (!album) return $t("panel.tarot-cards.text_f995196746");
       if (scope && members) {
         members = await groupMembers(scope, context);
-        if (members) {
+        if (members && !command.exchange) {
           const { adapter, bot, group, user } = scope;
           const name = displayName([context.sender?.card, context.sender?.nickname, members.get(user)], user);
           await archive(scope).update({ qq: String(group), uid: qq }, verify, input => {
@@ -165,35 +166,100 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
         }
       }
       let page: TarotCardPage = { uid: role.uid, album };
-      const peers = new Map<number, NonNullable<ReturnType<typeof cachedCollection>>>();
+      const peers = new Map<number, FreshPeer>();
       if (command.exchange) {
         if (!scope || !members) return $t("panel.tarot-cards.text_d0a6f84e81");
         const own = tradeCards(album);
         if (!own.needs.size) return $t("panel.tarot-cards.text_8d2ba09687");
         if (!command.cardName && !own.extras.length) return $t("panel.tarot-cards.text_6a57ac64ac");
-        const store = archive(scope);
-        const time = now();
-        const files = await readdir(join(archiveDirectory(scope), String(scope.group))).catch(() => []);
-        const candidates: TarotMatch[] = [];
-        for (const file of files) {
-          signal.throwIfAborted();
-          const other = Number(/^([1-9]\d*)\.json$/u.exec(file)?.[1]);
-          if (!positive(other) || other === scope.user || !members.has(other)) continue;
-          const input = await store.read(String(scope.group), String(other)).catch(() => undefined);
-          const row = cachedCollection(input, scope, other, time);
-          if (!row || row.uid === role.uid) continue;
-          const match = matchTarotTrade(own, row.album, { uid: row.uid, qq: other, name: displayName([row.name, members.get(other)], other) }, command.cardName, album);
-          if (!match) continue;
-          candidates.push(match);
-          peers.set(other, row);
-        }
+        const scanSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.min(45_000, scanTimeoutMs)))]);
+        // Same live profile-directory discovery as the official group ranking path.
+        // A group's prior collection JSON is deliberately not a candidate source.
+        const slots = (await profiles.listCheckinProfiles(new Set([...members.keys()].filter(id => id !== scope.bot && id !== scope.user).map(String))))
+          .filter(slot => members!.has(Number(slot.qq)) && Number(slot.qq) !== scope.bot && Number(slot.qq) !== scope.user)
+          .sort((a, b) => Number(b.loggedIn) - Number(a.loggedIn) || Number(a.qq) - Number(b.qq) || a.profileId - b.profileId);
+        type Candidate = { qq: number; initial: Awaited<ReturnType<typeof ownedGenshinRole>>; login: string };
+        const roles = new Map<string, Candidate[]>();
+        let cursor = 0, unresolved = 0;
+        await Promise.all(Array.from({ length: Math.min(3, slots.length) }, async () => {
+          while (cursor < slots.length && !scanSignal.aborted) {
+            const slot = slots[cursor++]!;
+            try {
+              const initial = await ownedGenshinRole(profiles, slot.qq, slot.profileId);
+              scanSignal.throwIfAborted();
+              if (!genshinCnRecordRegion(initial.source.role) || initial.source.role.uid === role.uid) continue;
+              const login = await profiles.loginIdentity(slot.qq, slot.profileId);
+              const key = `${initial.source.role.gameBiz}:${initial.source.role.region}:${initial.source.role.uid}`;
+              roles.set(key, [...roles.get(key) ?? [], { qq: Number(slot.qq), initial, login }]);
+            } catch (error) {
+              if (!(error instanceof ProfileError) || !["missing", "login-required", "role-missing", "invalid"].includes(error.code)) unresolved++;
+            }
+          }
+        }));
+        signal.throwIfAborted();
+        unresolved += slots.length - cursor;
+        const groups = [...roles.values()].map(group => group.sort((a, b) => a.qq - b.qq || a.initial.source.profileId - b.initial.source.profileId))
+          .sort((a, b) => a[0]!.qq - b[0]!.qq || a[0]!.initial.source.profileId - b[0]!.initial.source.profileId);
+        let position = 0, scanned = 0, requests = 0;
+        const candidates = new Map<number, TarotMatch>();
+        await Promise.all(Array.from({ length: Math.min(3, groups.length) }, async () => {
+          while (position < groups.length && !scanSignal.aborted) {
+            const alternatives = groups[position++]!;
+            for (const candidate of alternatives) {
+              if (scanSignal.aborted || requests >= Math.max(1, Math.min(200, maxPeerRequests))) break;
+              const { source } = candidate.initial;
+              const peerSignal = AbortSignal.any([scanSignal, AbortSignal.timeout(Math.max(1, Math.min(12_000, peerTimeoutMs)))]);
+              let peerRevision = source.revision;
+              const verifyPeer = async () => {
+                peerSignal.throwIfAborted();
+                const current = await ownedGenshinRole(profiles, String(candidate.qq), source.profileId);
+                if (current.accountId !== candidate.initial.accountId || current.source.revision !== peerRevision ||
+                    !sameRole(source.role, current.source.role) || await profiles.loginIdentity(String(candidate.qq), source.profileId) !== candidate.login) {
+                  throw new ProfileError("changed", $t("panel.tarot-cards.text_0314226111"));
+                }
+                peerSignal.throwIfAborted();
+              };
+              try {
+                const reads = await refreshPeers([source], async current => {
+                  await verifyPeer();
+                  if (scanSignal.aborted || requests >= Math.max(1, Math.min(200, maxPeerRequests))) return;
+                  requests++;
+                  return withCaptchaInteraction(() => false, () => client.fetchGenshinTarotCollection(current, { signal: peerSignal }));
+                }, peerSignal);
+                const read = reads[0];
+                if (!read || read.status !== "fresh") continue;
+                const response = read.value;
+                peerRevision = response.revision;
+                await verifyPeer();
+                const peerAlbum = readTarotCollection(response.collection);
+                if (!peerAlbum) continue;
+                scanned++;
+                const peer: FreshPeer = { album: peerAlbum, profileId: source.profileId, uid: source.role.uid, region: source.role.region,
+                  login: candidate.login, revision: peerRevision, accountId: candidate.initial.accountId };
+                const match = matchTarotTrade(own, peerAlbum, { uid: peer.uid, qq: candidate.qq, name: displayName([members!.get(candidate.qq)], candidate.qq) }, command.cardName, album);
+                const previous = candidates.get(candidate.qq);
+                if (match && (!previous || match.score > previous.score || match.score === previous.score && peer.profileId < peers.get(candidate.qq)!.profileId)) {
+                  candidates.set(candidate.qq, match);
+                  peers.set(candidate.qq, peer);
+                }
+                break;
+              } catch {
+                signal.throwIfAborted();
+              }
+            }
+          }
+        }));
+        signal.throwIfAborted();
+        const scan = { total: groups.length + unresolved, scanned, failed: groups.length + unresolved - scanned };
         const matches: TarotMatch[] = [];
-        for (const candidate of candidates.sort((a, b) => b.score - a.score || a.qq - b.qq)) {
+        for (const candidate of [...candidates.values()].sort((a, b) => b.score - a.score || a.qq - b.qq)) {
           if (await stillPeer(candidate.qq, peers.get(candidate.qq)!)) matches.push(candidate);
+          else { scan.failed++; scan.scanned--; }
           if (matches.length === 8) break;
         }
+        if (!matches.length && scan.failed) return $t("panel.tarot-cards.scanIncomplete", scan);
         if (!matches.length) return exchangeHelp;
-        page = { uid: role.uid, group: scope.group, matches };
+        page = { uid: role.uid, group: scope.group, matches, scan };
       }
       const picture = await render(page, signal, { inlineImageByteLimit: context.inlineImageByteLimit }).catch(() => undefined);
       await verify();
@@ -205,7 +271,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
       }
       signal.throwIfAborted();
       if (picture) return { type: "image" as const, file: picture.png };
-      return "matches" in page ? [$t("panel.tarot-cards.text_f045e07b22"), ...page.matches.map(({ name, qq, uid, takes, gives }) =>
+      return "matches" in page ? [$t("panel.tarot-cards.text_f045e07b22"), ...(page.scan ? [$t("panel.tarot-cards-card.scanSummary", page.scan)] : []), ...page.matches.map(({ name, qq, uid, takes, gives }) =>
         $t("panel.tarot-cards.text_57948ee3ad", { "name": name, "qq": qq, "uid": uid, "value4": takes.map(({ name, number }) => `${name} × ${number}`).join("、"), "value5": gives.map(({ name, number }) => `${name} × ${number}`).join("、") }))].join("\n")
         : [$t("panel.tarot-cards.text_5098383475", { "uid": page.uid, "collected": album.collected, "total": album.total }),
           ...album.cards.map(({ name, copies }) => `${name} × ${copies}`)].join("\n");
