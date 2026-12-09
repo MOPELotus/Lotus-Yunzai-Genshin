@@ -1,3 +1,4 @@
+import { withGachaDiagnostics, diagnoseGachaFailure, gachaDiagnosticStage, observeGachaTransport } from '../../packages/hoyo-client/gacha-diagnostics.ts';
 import { splitGachaPoolPages } from "../../lib/gacha-pool-pages.ts";
 import { fileURLToPath as panelCacheFilePath } from "node:url";
 import { createGroupPanelCacheRefresh, type PanelCacheRuntime } from "../../lib/group-panel-cache.ts";
@@ -76,7 +77,7 @@ import { createGenshinPublicStatistics } from "./public-statistics.ts";
 import { createGenshinPublicPoolQuery } from "./gacha-pool-command.ts";
 import { createGenshinGrowQuery } from "./grow/command.ts";
 import { createGenshinBlueprintQuery, matchGenshinBlueprint } from "./grow/blueprint.ts";
-import { genshinGachaFailureText, renderGenshinGachaFailure, renderGenshinGachaResult } from "./gacha-result-card.ts";
+import { renderGenshinGachaResult } from "./gacha-result-card.ts";
 import { buildGenshinGachaSpecial } from "./gacha-special.ts";
 import { renderGenshinGachaSpecial } from "./gacha-special-card.ts";
 import { createGenshinGachaHistoryStore } from "./gacha-store.ts";
@@ -404,12 +405,14 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
     commands: {},
     async dispose() { await stopPanelCache?.(); },
     async gachaUpdate(qq: string, profileId: number, notify?: () => unknown, isDelegated?: boolean, workflow?: AbortSignal) {
+      return withGachaDiagnostics({ game: 'gs', qq, profileId, signal: workflow ?? signal }, async () => {
       try {
         return await gachaUpdate(qq, profileId, notify, { isDelegated, workflow });
       } catch (error) {
         if (error instanceof GenshinGachaBusyError) return;
         throw error;
       }
+      });
     },
     panelRebuild: panel.rebuild,
     async fallbackFeatures(context: GachaContext) {
@@ -601,36 +604,30 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
       }
       if (external) return syncExternalHistory(qq, profileId, context);
       if (query) return view(qq, profileId, query.view, query.all, context);
+      return withGachaDiagnostics({ game: 'gs', qq, profileId, signal }, async () => {
       try {
         const result = await gachaUpdate(qq, profileId, () =>
           context.reply($t("index.text_0e196425f5", { "profileId": profileId })), { isDelegated: context.isDelegated });
         if (!result) return $t("index.text_7909ad9b3c");
+        gachaDiagnosticStage('render');
         try {
           const { png } = await renderGenshinGachaResult(qq, result);
           return { type: "image" as const, file: png };
-        } catch {
+        } catch (error) {
+          diagnoseGachaFailure(error);
           return $t("index.text_be83202310");
         }
       } catch (error) {
         if (signal.aborted) return;
+        const failure = diagnoseGachaFailure(error);
         if (error instanceof GenshinGachaRepairCancelledError || error instanceof GenshinGachaBusyError) return error.message;
         if (error instanceof ProfileError) {
           if (error.code === "missing" || error.code === "login-required") return $t("index.text_76720712c8", { "profileId": profileId });
           if (error.code === "role-missing") return $t("index.text_6658649baf", { "profileId": profileId });
         }
-        const reason = error instanceof HoyoRequestError && error.status === 429 ? "rate-limited"
-          : (error instanceof ProfileError && error.code === "changed") ||
-            (error instanceof HoyoRequestError && error.code === "profile-changed") ? "profile-changed"
-          : error instanceof HoyoRequestError && error.code === "transport" ? "network-failed"
-          : error instanceof HoyoRequestError && error.status !== undefined && error.status >= 500 && error.status <= 599
-            ? "service-unavailable" : "request-failed";
-        try {
-          const { png } = await renderGenshinGachaFailure({ qq, profileId, reason });
-          return { type: "image" as const, file: png };
-        } catch {
-          return genshinGachaFailureText(reason);
-        }
+        return $t(`gacha.error.${failure}`, { profileId });
       }
+      });
     },
   };
 }
