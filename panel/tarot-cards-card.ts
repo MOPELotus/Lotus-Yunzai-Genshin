@@ -9,7 +9,7 @@ import type { TarotCollection, TarotMatch, TarotTradeCard } from "./tarot-cards-
 import { readPanelTheme, type Picture } from "./theme.ts";
 
 export type TarotCardPage = { readonly uid: string } & ({ readonly album: TarotCollection } |
-  { readonly group: number; readonly matches: readonly TarotMatch[] });
+  { readonly group: number; readonly matches: readonly TarotMatch[]; readonly scan?: { readonly total: number; readonly scanned: number; readonly failed: number } });
 
 type Drawing = Parameters<Parameters<typeof renderGenshinCardForChat>[2]>[0];
 type Writer = ReturnType<typeof typeset>["write"];
@@ -52,7 +52,7 @@ function drawCollection(ctx: Drawing, text: Writer, collection: TarotCollection,
   }
 }
 
-function drawExchange(ctx: Drawing, text: Writer, page: { readonly group: number; readonly matches: readonly TarotMatch[] },
+function drawExchange(ctx: Drawing, text: Writer, page: { readonly group: number; readonly matches: readonly TarotMatch[]; readonly scan?: { readonly total: number; readonly scanned: number; readonly failed: number } },
   images: ReadonlyMap<string, Picture>) {
   fill(ctx, "#05090fb8", [20, 105, 930, 52]);
   fill(ctx, `${gold}77`, [20, 105, 930, 1]);
@@ -92,6 +92,7 @@ function drawExchange(ctx: Drawing, text: Writer, page: { readonly group: number
     top += 18;
   }
   text($t("panel.tarot-cards-card.text_42d5ecce9e"), 485, top + 19, 16, { align: "center" });
+  if (page.scan) text($t("panel.tarot-cards-card.scanSummary", { ...page.scan }), 485, top + 43, 16, { align: "center", color: page.scan.failed ? gold : muted });
 }
 
 export async function renderTarotCards(page: TarotCardPage, signal: AbortSignal,
@@ -106,7 +107,7 @@ export async function renderTarotCards(page: TarotCardPage, signal: AbortSignal,
   ]);
   if (!background || !footer) throw new Error($t("panel.tarot-cards-card.text_7d3539abb3"));
   const height = "album" in page ? 172 + Math.ceil(page.album.cards.length / columns) * 446 + 80
-    : 175 + page.matches.reduce((sum, row) => sum + 96 + heightForLane(row.takes.length) + heightForLane(row.gives.length), 0) + 75;
+    : 175 + page.matches.reduce((sum, row) => sum + 96 + heightForLane(row.takes.length) + heightForLane(row.gives.length), 0) + 75 + (page.scan ? 24 : 0);
   return renderGenshinCardForChat(width, height, ctx => {
     const { write } = typeset(ctx, faces);
     fill(ctx, "#2a3860", [0, 0, width, height]);
