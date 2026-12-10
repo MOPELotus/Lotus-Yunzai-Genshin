@@ -74,6 +74,11 @@ async function oldPanel(root: string, uid: string, catalog: PanelCatalog, includ
   return readOldPanelFile(join(root, `${uid}.json`), uid, catalog, includeMysRoster);
 }
 
+/** Explicit UID reader for an independently owned-authorized signed export; never scans QQ partitions. */
+export function createGenshinLegacyPanelReader(directory = Bun.env.LOTUS_GENSHIN_LEGACY_PANEL_DIR?.trim() || previousDirectory) {
+  return (uid: string, catalog: PanelCatalog) => oldPanel(directory, uid, catalog);
+}
+
 async function readOldPanelFile(path: string, uid: string, catalog: PanelCatalog, includeMysRoster = false): Promise<PanelSnapshot | undefined> {
   let file;
   try {
@@ -970,7 +975,7 @@ export function createGenshinPanelQuery(
       const selectedPanel = snapshot;
       const avatars = panelListOrder(selectedPanel, updated);
       if (observedAt !== undefined && registerList && avatars.some(avatar => !["customize", "change", "share"].includes(avatar._source))) {
-        await registerList(context, profileId, role, observedAt, verify).catch(() => undefined);
+        await Promise.resolve(registerList(context, profileId, role, observedAt, verify)).catch(() => undefined);
         await verify();
       }
       const ranking = source && String(user) === genshinCommandOwner(context) ? await groupRank?.listMarkers?.(context, profileId, role,

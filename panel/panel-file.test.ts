@@ -9,7 +9,7 @@ import { lockFile } from "../../../lib/file-lock.ts";
 import type { MessageEvent } from "../../../lib/messages.ts";
 import { createModule } from "../index.ts";
 import { readPanel, type PanelCatalog } from "./model.ts";
-import { createGenshinPanelArchive } from "./panel.ts";
+import { createGenshinLegacyPanelReader, createGenshinPanelArchive } from "./panel.ts";
 import { createGenshinPanelExport, createGenshinSignedPanelExport, matchGenshinPanelExport } from "./panel-file.ts";
 
 const uid = "100123456";
@@ -241,4 +241,101 @@ test("原神签名导出尊重已有删除，并在读取期间撤权、删档�
     expect(reads).toBe(1);
     expect(calls).toHaveLength(0);
   } finally { await rm(work, { recursive: true, force: true }); }
+});
+
+async function scopedSignedFixture() {
+  const { issueScopedBusinessIdentity } = await import("../../../lib/scoped-business-identity.ts");
+  const { protocolConversationKey } = await import("../../../lib/adapters/optional-protocol.ts");
+  const { ownedPanelAuthorization } = await import("../../../lib/owned-panel-authorization.ts");
+  const work = await mkdtemp(join(tmpdir(), "genshin-owned-uid-export-"));
+  const principal = "a".repeat(64), owner = `qqbot_${principal}`;
+  const message = { scope: { adapter: "qqbot", instance: "fixture", account: "bot" }, conversation: { kind: "private" as const, id: "owner-dm" },
+    actor: "fixture-user", messageId: "request", parts: [] };
+  const store = createProfileStore(join(work, "profiles"), { scopedOwner: owner });
+  const scope = issueScopedBusinessIdentity({ principal, storageOwnerKey: owner, realmKey: "b".repeat(64), protocolActor: message.actor,
+    conversationKey: protocolConversationKey(message), authRevision: "fixture", dataRoot: work, store, signal: new AbortController().signal, current: () => true });
+  const document = { ...profile, user: { qq: owner } };
+  await mkdir(join(work, "profiles"));
+  const profileFile = join(work, "profiles", `${owner}-2.yaml`);
+  await writeFile(profileFile, Bun.YAML.stringify(document));
+  const legacy = join(work, "legacy"); await mkdir(legacy);
+  await writeFile(join(legacy, `${uid}.json`), JSON.stringify(stored));
+  await mkdir(join(legacy, "42")); await writeFile(join(legacy, "42", `${uid}.json`), JSON.stringify({ ...stored, avatars: { [avatar.id]: { ...avatar, level: 20 } } }));
+  const archive = createGenshinPanelArchive(lockFile, { archiveDirectory: join(work, "private"), legacyDirectory: legacy, scopedOwner: scope });
+  const calls: ChatFile[] = [], read = createGenshinLegacyPanelReader(legacy);
+  const context = { message_type: "private", profileOwner: scope, protocolMessage: message,
+    uploadFile: async (file: ChatFile): Promise<ChatFileResult> => { calls.push(file); return "confirmed"; } };
+  const prove = () => ownedPanelAuthorization(scope.store, "gs", uid, 2, { user: owner, profileScope: scope,
+    protocolMessage: message, message_type: "private", signal: scope.signal, isCurrent: scope.current });
+  const authorization = await prove();
+  if (!authorization) throw new Error("fixture owned proof missing");
+  const selection = { uid, authorize: async (candidate: string) => candidate === uid && await authorization() };
+  return { work, legacy, profileFile, document, scope, archive, context, calls, read, selection, prove };
+}
+
+test("scoped signed export reads only an independently proven owned UID without enabling ordinary legacy fallback", async () => {
+  const f = await scopedSignedFixture(); let reads = 0;
+  const run = createGenshinSignedPanelExport(f.archive, f.scope.signal, async () => catalog, {
+    readOwnedLegacy: async (target, assets) => { reads++; return f.read(target, assets); },
+  });
+  try {
+    expect(await f.archive.readLegacy(uid, catalog)).toBeUndefined();
+    expect(await f.archive.readPanel(f.scope.owner, uid, catalog)).toBeUndefined();
+    expect(await run(f.selection, { ...f.context, profileOwner: { ...f.scope } })).toContain("私聊");
+    expect(await run(f.selection, { ...f.context, protocolMessage: { ...f.context.protocolMessage, actor: "other-user" } })).toContain("私聊");
+    expect(await run(f.selection, { ...f.context, protocolMessage: { ...f.context.protocolMessage, conversation: { kind: "group", id: "owner-dm" } } })).toContain("私聊");
+    expect(await run(f.selection, { ...f.context, protocolMessage: undefined })).toContain("私聊");
+    expect(await run({ ...f.selection, uid: otherUid }, f.context)).toContain("所属档案");
+    expect(reads).toBe(0);
+    expect(await run(f.selection, f.context)).toContain("已导出");
+    expect(reads).toBe(1); expect(f.calls).toHaveLength(1);
+    const content = new TextDecoder().decode(f.calls[0]!.bytes);
+    expect(content).not.toContain(secret);
+    expect(JSON.parse(content).avatars[avatar.id].level).toBe(90);
+    expect(await f.archive.readLegacy(uid, catalog)).toBeUndefined();
+    await rm(join(f.legacy, `${uid}.json`));
+    expect(await run(f.selection, f.context)).toContain("暂无");
+    expect(f.calls).toHaveLength(1); // The unrelated old QQ partition is never a fallback.
+  } finally { f.scope.abort(); await rm(f.work, { recursive: true, force: true }); }
+});
+
+test("scoped UID signed export rechecks the owned catalog, private discard boundary and revocation after legacy reads", async () => {
+  const f = await scopedSignedFixture(); let reads = 0;
+  try {
+    const run = createGenshinSignedPanelExport(f.archive, f.scope.signal, async () => catalog, { readOwnedLegacy: async (target, assets) => {
+      reads++;
+      const snapshot = await f.read(target, assets);
+      await writeFile(f.profileFile, Bun.YAML.stringify({ ...f.document, account: { ...f.document.account, game_roles: {} } }));
+      return snapshot;
+    } });
+    expect(await run(f.selection, f.context)).toContain("所属档案");
+    expect(f.calls).toHaveLength(0); expect(reads).toBe(1);
+    expect(await f.prove()).toBeUndefined(); // A selected manual UID is not an owned role.
+    await writeFile(f.profileFile, Bun.YAML.stringify(f.document));
+    const proof = await f.prove(); expect(proof).toBeDefined();
+    const selection = { uid, authorize: async () => await proof!() };
+    await f.archive.discard(f.scope.owner, uid, Date.now, f.scope.verify);
+    const discarded = createGenshinSignedPanelExport(f.archive, f.scope.signal, async () => catalog, { readOwnedLegacy: async (target, assets) => {
+      reads++; return f.read(target, assets);
+    } });
+    expect(await discarded(selection, f.context)).toContain("暂无");
+    expect(reads).toBe(1); expect(f.calls).toHaveLength(0);
+  } finally { f.scope.abort(); await rm(f.work, { recursive: true, force: true }); }
+  const duringCatalog = await scopedSignedFixture(); let catalogReads = 0;
+  try {
+    const run = createGenshinSignedPanelExport(duringCatalog.archive, duringCatalog.scope.signal, async () => {
+      await writeFile(duringCatalog.profileFile, Bun.YAML.stringify({ ...duringCatalog.document,
+        account: { ...duringCatalog.document.account, game_roles: {} } }));
+      return catalog;
+    }, { readOwnedLegacy: async (target, assets) => { catalogReads++; return duringCatalog.read(target, assets); } });
+    expect(await run(duringCatalog.selection, duringCatalog.context)).toContain("所属档案");
+    expect(catalogReads).toBe(0); expect(duringCatalog.calls).toHaveLength(0);
+  } finally { duringCatalog.scope.abort(); await rm(duringCatalog.work, { recursive: true, force: true }); }
+  const next = await scopedSignedFixture();
+  try {
+    const run = createGenshinSignedPanelExport(next.archive, next.scope.signal, async () => catalog, { readOwnedLegacy: async (target, assets) => {
+      const snapshot = await next.read(target, assets); next.scope.abort(); return snapshot;
+    } });
+    expect(await run(next.selection, next.context)).toBeUndefined(); expect(next.calls).toHaveLength(0);
+  } finally { next.scope.abort(); await rm(next.work, { recursive: true, force: true }); }
 });

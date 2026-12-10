@@ -10,7 +10,7 @@ import { canRefreshTalent } from "./refreshed-talents.ts";
 import type { createGenshinPanelArchive } from "./panel.ts";
 import type { PanelCatalog, PanelSnapshot } from "./model.ts";
 
-type ExportContext = Partial<Pick<MessageEvent, "self_id" | "user_id" | "isDelegated" |
+type ExportContext = Partial<Pick<MessageEvent, "self_id" | "user_id" | "isDelegated" | "protocolMessage" |
   "privateCredentialSignal" | "uploadFile">> & { readonly message_type?: string; readonly profileOwner?: ScopedBusinessIdentity };
 type ExportArchive = Pick<ReturnType<typeof createGenshinPanelArchive>, "discardedAt" | "readPanel">;
 type SignedExportArchive = Pick<ReturnType<typeof createGenshinPanelArchive>, "discardedAt" | "readLegacy">;
@@ -34,12 +34,14 @@ function exportFile(snapshot: PanelSnapshot) {
 }
 
 export function createGenshinSignedPanelExport(archive: SignedExportArchive, signal: AbortSignal,
-  readCatalog: () => Promise<PanelCatalog>) {
+  readCatalog: () => Promise<PanelCatalog>, { readOwnedLegacy }: { readonly readOwnedLegacy?: SignedExportArchive["readLegacy"] } = {}) {
   return async ({ uid, authorize }: { uid: string; authorize(uid: string): Promise<boolean> }, context: ExportContext) => {
     if (signal.aborted) return;
     const { message_type: messageType, self_id: botId, isDelegated, uploadFile } = context;
     const privateCredentialSignal = context.privateCredentialSignal ?? genshinScope(context)?.signal;
     const userId = genshinCommandOwner(context);
+    const scope = genshinScope(context);
+    if (scope && context.protocolMessage?.conversation.kind !== "private") return $t("panel.panel-file.text_422a7cd8e3");
     if (messageType !== "private" || isDelegated || (!botId && !genshinScope(context)) || !userId || !privateCredentialSignal) {
       return $t("panel.panel-file.text_422a7cd8e3");
     }
@@ -49,9 +51,10 @@ export function createGenshinSignedPanelExport(archive: SignedExportArchive, sig
     const qq = String(userId);
     const verify = async () => {
       active.throwIfAborted();
+      if (scope && genshinScope(context) !== scope) return false;
       const allowed = await authorize(uid);
       active.throwIfAborted();
-      return allowed;
+      return allowed && (!scope || genshinScope(context) === scope);
     };
     const unauthorized = $t("panel.panel-file.text_4cf6c28bb7");
     try {
@@ -59,7 +62,11 @@ export function createGenshinSignedPanelExport(archive: SignedExportArchive, sig
       if (await archive.discardedAt(qq, uid)) return $t("panel.panel-file.text_f5ad50c37a");
       const catalog = await readCatalog();
       active.throwIfAborted();
-      const snapshot = await archive.readLegacy(uid, catalog);
+      if (scope) {
+        if (!await verify()) return unauthorized;
+        if (await archive.discardedAt(qq, uid)) return $t("panel.panel-file.text_49a85d1f84");
+      }
+      const snapshot = scope ? await readOwnedLegacy?.(uid, catalog) : await archive.readLegacy(uid, catalog);
       const file = snapshot?.uid === uid ? exportFile(snapshot) : undefined;
       if (await archive.discardedAt(qq, uid)) return $t("panel.panel-file.text_49a85d1f84");
       if (!await verify()) return unauthorized;
