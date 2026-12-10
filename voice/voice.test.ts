@@ -76,3 +76,27 @@ test("原神语音仅确认列表后承接严格引用，保留同房间原编�
   connection.abort();
   expect(await feature.fallback("#可莉1语音", base)).toBeUndefined();
 });
+
+test("opaque voice receipts are bound to verified owner and conversation without numeric QQ", async () => {
+  const { issueScopedBusinessIdentity } = await import("../../../lib/scoped-business-identity.ts");
+  const { protocolConversationKey } = await import("../../../lib/adapters/optional-protocol.ts");
+  const lifecycle = new AbortController();
+  const protocol = {scope:{adapter:"qqbot",instance:"fixture",account:"bot"},conversation:{kind:"private" as const,id:"opaque-room"},actor:"opaque-person",messageId:"incoming",parts:[]};
+  let current=true;
+  const cap=issueScopedBusinessIdentity({authRevision:"fixture-r1",realmKey:"a".repeat(64),principal:"b".repeat(64),conversationKey:protocolConversationKey(protocol),storageOwnerKey:"qqbot_"+"b".repeat(64),dataRoot:"/var/tmp/voice-scoped-fixture",store:{} as never,current:()=>current,signal:lifecycle.signal});
+  const sends: unknown[]=[];
+  const feature=createCharacterVoiceCommands(lifecycle.signal,{resolve:async()=>({name:"可莉"}),render:async()=>({png:Buffer.from("fixture"),engine:{} as never}),source:createVoiceSource((async(input)=>String(input).includes("channel_id")?Response.json(index):String(input).includes("entry_page_id")?Response.json(fixture()):new Response(Buffer.concat([Buffer.from("ID3"),Buffer.alloc(60)]),{headers:{"content-type":"audio/mpeg"}})) as typeof fetch)});
+  const base:VoiceContext={message_type:"private",profileOwner:cap,protocolMessage:protocol,reply:async(message)=>{sends.push(message);return true;}};
+  const image=await feature.fallback("#可莉语音",base);
+  if (!image||typeof image!=="object"||!("type" in image)||image.type!=="protocol-delivery") throw Error("expected opaque receipt");
+  const quote={...base,protocolMessage:{...protocol,replyTo:"opaque-message-id"}};
+  expect(feature.features("1",quote)).toBe(false);
+  await image.onDelivered({id:"opaque-message-id",conversationKey:cap.conversationKey,scope:protocol.scope,conversation:protocol.conversation,actor:protocol.actor});
+  expect(await feature.fallback("1",quote)).toEqual([]);
+  expect(sends).toHaveLength(2);
+  expect(feature.features("1",{...quote,protocolMessage:{...quote.protocolMessage,conversation:{kind:"private",id:"other-room"}}})).toBe(false);
+  expect(feature.features("1",{...quote,profileOwner:{...cap},user_id:42})).toBe(false);
+  current=false;
+  expect(feature.features("1",quote)).toBe(false);
+  lifecycle.abort();
+});

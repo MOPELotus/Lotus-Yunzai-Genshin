@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -47,8 +49,11 @@ export function createGenshinGrowQuery(profiles: QueryProfiles,
     readonly archive?: Pick<ReturnType<typeof createGenshinPanelArchive>, "readPanel">;
     readonly client?: Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinGrowth"> &
       Partial<Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinTalents">> } = {}) {
-  return async (message: string, { user_id, message_type, isDelegated, inlineImageByteLimit }:
-    { readonly user_id?: number; readonly message_type?: string; readonly isDelegated?: boolean; readonly inlineImageByteLimit?: number }) => {
+  const lifecycle = signal;
+  return async (message: string, context:
+    { readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity; readonly message_type?: string; readonly isDelegated?: boolean; readonly inlineImageByteLimit?: number }) => {
+    const { message_type, isDelegated, inlineImageByteLimit } = context;
+    const signal = genshinScopedSignal(context, lifecycle);
     const request = matchGrowthCommand(message);
     if (!request || signal.aborted) return;
     if (request === "help") return growthHelp;
@@ -69,7 +74,7 @@ export function createGenshinGrowQuery(profiles: QueryProfiles,
       let result, uid: string | undefined;
       let legacy: LegacyGrowthCard | undefined;
       let verify = async () => !signal.aborted;
-      const qq = id(user_id) ? String(user_id) : undefined;
+      const qq = genshinCommandOwner(context);
       if (target.type === "weapon") {
         const plan = weaponTarget(request, target.star);
         if (!plan) return $t("grow.command.text_64eb0e9f84", { "growthHelp": growthHelp, "name": target.name });

@@ -1,3 +1,5 @@
+import { genshinScope, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -28,6 +30,7 @@ interface Context {
   readonly adapter?: string;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
+  readonly profileOwner?: ScopedBusinessIdentity;
   readonly isBotMaster?: (userId: number) => boolean;
 }
 class ImagePermission extends Error {}
@@ -53,13 +56,21 @@ export function createPanelImageCommands(lockFile: AcquireRoleArchiveLock, signa
   const index = join(root, ".index");
   const snapshots = createRoleJsonArchive(index, lockFile, { subject: $t("panel.image-commands.text_68c7da4fe4"), lockSuffix: "gallery",
     maxBytes: 512 * 1024, rejectNull: true });
+  const lifecycle = signal;
   return async (context: Context): Promise<Reply | undefined> => {
+    const signal = genshinScopedSignal(context, lifecycle);
     if (signal.aborted) return;
     const remove = deletion.exec(context.normalizedMessage);
     const show = list.exec(context.normalizedMessage);
     if (!remove && !show) return;
-    const key = scope(context);
-    const isOwner = () => id(context.user_id) && context.isBotMaster?.(context.user_id) === true;
+    const cap = genshinScope(context);
+    const key = cap?.owner ?? scope(context);
+    const isOwner = () => !context.isDelegated && (context.profileOwner !== undefined
+      ? genshinScope(context)?.allows("game-settings") === true
+      : id(context.user_id) && context.isBotMaster?.(context.user_id) === true);
+    const privateIndex = cap ? join(cap.dataRoot, "genshin", "gallery-index", createHash("sha256").update(cap.conversationKey).digest("hex")) : index;
+    const activeSnapshots = cap ? createRoleJsonArchive(privateIndex, lockFile, { subject: $t("panel.image-commands.text_68c7da4fe4"), lockSuffix: "gallery", maxBytes: 512 * 1024,
+      rejectNull: true, scopedOwner: { owner: cap.owner, current: cap.current, signal: cap.signal } }) : snapshots;
     if (!key || !isOwner()) return adminOnly;
     const role = findRankCharacter((remove?.[1] ?? show?.[1] ?? "").trim());
     if (!role) return $t("panel.image-commands.text_fb61ecabc0");
@@ -80,7 +91,8 @@ export function createPanelImageCommands(lockFile: AcquireRoleArchiveLock, signa
         await retainedPanelGalleryDirectory("gs"),
       ])) return noRoot;
       await panelImageDirectory(index, true);
-      const entries = await snapshots.update<PanelImageEntry[]>({ qq: key, uid: String(role.id) }, verify, async previous => {
+      if (privateIndex !== index) await panelImageDirectory(privateIndex, true);
+      const entries = await activeSnapshots.update<PanelImageEntry[]>({ qq: key, uid: String(role.id) }, verify, async previous => {
         const saved = remove || number > 1 ? savedPanelImages(previous, name) : undefined;
         if (saved) return { result: saved };
         const current = await panelImageCandidates(root, name);

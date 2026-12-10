@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "./scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -42,7 +44,7 @@ function text(snapshot: GenshinMonthlySnapshot, uid: string, title: string) {
 }
 
 interface Context {
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly self_id?: number;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
@@ -60,11 +62,11 @@ export function createGenshinMonthlyQuery(profiles: GenshinRoleProfiles,
   } = {}) {
   const changed = $t("monthly-command.text_313183b043");
   return async ({ month, profileId }: NonNullable<ReturnType<typeof matchGenshinMonthly>>, context: Context) => {
-    const { user_id: user, self_id: self, message_type: scene, message } = context;
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const user = genshinCommandOwner(context);
+    const { self_id: self, message_type: scene, message } = context;
+    const signal = genshinScopedSignal(context, lifecycle);
     if (signal.aborted) return;
-    if (context.isDelegated || (scene !== "private" && scene !== "group") || !Number.isSafeInteger(user) ||
-        !user || user < 1 || user === self || (Array.isArray(message) && message.some(part => part.type === "at" && String(part.qq) !== String(self)))) {
+    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || user === String(self) || (Array.isArray(message) && message.some(part => part.type === "at" && String(part.qq) !== String(self)))) {
       return $t("monthly-command.text_8a1da8ee4a");
     }
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("monthly-command.text_68901e8078", { "MAX_PROFILE_ID": MAX_PROFILE_ID });

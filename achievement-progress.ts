@@ -155,13 +155,13 @@ export function parseAchievementExport(input: unknown, uid: string) {
   }) };
 }
 
-export function createAchievementProgressStore(directory: string, legacyDirectories: readonly string[], lockFile: AcquireRoleArchiveLock) {
-  const archive = createRoleJsonArchive(directory, lockFile, { subject, lockSuffix: "achievements", maxBytes: maxAchievementBytes, rejectNull: true });
+export function createAchievementProgressStore(directory: string, legacyDirectories: readonly string[], lockFile: AcquireRoleArchiveLock, scopedOwner?: Parameters<typeof createRoleJsonArchive>[2]["scopedOwner"]) {
+  const archive = createRoleJsonArchive(directory, lockFile, { subject, lockSuffix: "achievements", maxBytes: maxAchievementBytes, rejectNull: true, scopedOwner });
   function validate(uid: string) {
     if (!safeUid(uid)) throw new AchievementInputError($t("achievement-progress.text_c9dde77109"));
   }
   async function load(value: unknown, uid: string) {
-    return value === null ? readLegacy(legacyDirectories, uid) : readProgress(value, uid);
+    return value === null ? readLegacy(scopedOwner ? [] : legacyDirectories, uid) : readProgress(value, uid);
   }
   return {
     async read(qq: string, uid: string) {

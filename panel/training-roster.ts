@@ -4,6 +4,7 @@ const $t = createTextTranslator("genshin", messageCatalog.messages);
 import type { ProfileRequestContext } from "@lotus-yunzai/account";
 import { GameRecordRequestError, HoyoRequestError } from "@lotus-yunzai/hoyo-client";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
+type ScopedArchiveOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 import { join } from "node:path";
 import { dailyMaterialTalentCap } from "./daily-materials.ts";
 import { object, officialPanel, readPanel, talentKeys, whole, type Json, type PanelAvatar, type PanelSnapshot } from "./model.ts";
@@ -50,9 +51,9 @@ function mergeRoster(local: PanelSnapshot | undefined, roster: PanelSnapshot | u
   return { ...local, uid: roster.uid, _mys: roster._mys, avatars: { ...local?.avatars, ...avatars } };
 }
 
-export function createTrainingRoster(directory: string, lock: AcquireRoleArchiveLock, client: TrainingClient, now: () => number) {
+export function createTrainingRoster(directory: string, lock: AcquireRoleArchiveLock, client: TrainingClient, now: () => number, scopedOwner?: ScopedArchiveOwner) {
   const archive = createRoleJsonArchive(join(directory, "statistics-roster"), lock,
-    { subject: $t("panel.training-roster.text_82ac0a69fd"), lockSuffix: "statistics-roster", maxBytes: 4 * 1024 * 1024, rejectNull: true });
+    { scopedOwner, subject: $t("panel.training-roster.text_82ac0a69fd"), lockSuffix: "statistics-roster", maxBytes: 4 * 1024 * 1024, rejectNull: true });
   const pending = new Map<string, Promise<{ roster?: PanelSnapshot; revision: string }>>();
 
   return async (source: ProfileRequestContext, accountId: string, assets: PanelTheme, local: PanelSnapshot | undefined,

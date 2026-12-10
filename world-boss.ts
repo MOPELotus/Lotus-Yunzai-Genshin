@@ -1,3 +1,4 @@
+import { genshinCommandOwner, genshinScopedSignal, type GenshinScopedContext } from "./scoped-context.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -82,14 +83,15 @@ export function createWorldBossQuery(
   profiles: Pick<ReturnType<typeof createProfileStore>, "requestContext">,
   client: Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinWorldBoss">,
   ranking: Pick<Ranking, "record">,
-  signal: AbortSignal,
+  lifecycle: AbortSignal,
 ) {
-  return async (profileId: number, context: { readonly user_id?: number; reply(message: Reply): unknown }) => {
+  return async (profileId: number, context: GenshinScopedContext & { reply(message: Reply): unknown }) => {
+    const signal = genshinScopedSignal(context, lifecycle);
     if (signal.aborted) return;
     if (profileId > MAX_PROFILE_ID) return $t("world-boss.text_3dd62228d2");
-    const { user_id } = context;
-    if (!user_id || !Number.isSafeInteger(user_id) || user_id < 1) return $t("world-boss.text_e7d0967585");
-    const qq = String(user_id);
+    const commandOwner = genshinCommandOwner(context);
+    if (!commandOwner) return $t("world-boss.text_e7d0967585");
+    const qq: string = commandOwner;
     try {
       const source = await profiles.requestContext(qq, profileId, "gs");
       const observedAt = Date.now();

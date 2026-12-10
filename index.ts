@@ -1,3 +1,7 @@
+import { genshinCommandOwner, genshinScope, genshinPrivatePath } from "./scoped-context.ts";
+import { isScopedBusinessIdentity, type GameCommandIdentity, type ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
+import { createAchievementProgressStore } from "./achievement-progress.ts";
+import { createWishPoolSource } from "./wish-sim/pools.ts";
 import { withGachaDiagnostics, diagnoseGachaFailure, gachaDiagnosticStage, observeGachaTransport } from '../../packages/hoyo-client/gacha-diagnostics.ts';
 import { splitGachaPoolPages } from "../../lib/gacha-pool-pages.ts";
 import { fileURLToPath as panelCacheFilePath } from "node:url";
@@ -66,6 +70,7 @@ import { fileURLToPath } from "node:url";
 import { gameCommandProfileId, createProfileStore, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
 import { createGachaUpdater } from "@lotus-yunzai/gacha/update";
 import { gachaPortraitCharacter, readGachaPlayerArt } from "@lotus-yunzai/gacha/player-art";
+import { createPrivateAvatarPhotoStorage } from "./panel/avatar-photo-storage.ts";
 import { readLegacyPlayerPortrait } from "../../lib/own-role-legacy-artwork.ts";
 import { createProfileHoyoClient, HoyoRequestError, type GenshinGachaPool } from "@lotus-yunzai/hoyo-client";
 import { createGenshinBackpackQuery, genshinBackpackCommand } from "./backpack.ts";
@@ -157,6 +162,8 @@ function matchGachaQuery(message: string): { profileId: number; view: GachaView;
 }
 
 interface GachaContext extends GroupRankContext {
+  readonly profileOwner?: ScopedBusinessIdentity;
+  readonly protocolMessage?: MessageEvent["protocolMessage"];
   readonly normalizedMessage: string;
   readonly inlineImageByteLimit?: number;
   readonly sub_type?: MessageEvent["sub_type"];
@@ -182,81 +189,92 @@ interface GachaContext extends GroupRankContext {
     { readonly type: "record"; readonly file: Uint8Array }): unknown;
 }
 
-export function createModule({ signal, lockFile, runtimeVersion, roleQFace = true, panelCacheRuntime, hoyoTransport }: {
+export function createModule({ signal: lifecycle, lockFile, runtimeVersion, roleQFace = true, panelCacheRuntime, hoyoTransport, profileScope }: {
   signal: AbortSignal;
+  profileScope?: GameCommandIdentity;
   lockFile: Parameters<typeof createGenshinGachaHistoryStore>[1];
   runtimeVersion?: { readonly version?: string; readonly revision?: string };
   roleQFace?: boolean;
   panelCacheRuntime?: PanelCacheRuntime;
   hoyoTransport?: Parameters<typeof createProfileHoyoClient>[1];
 }) {
+  if (profileScope && (!isScopedBusinessIdentity(profileScope) || !profileScope.current())) throw new DOMException("scoped-profile-invalid", "AbortError");
+  const signal = profileScope ? AbortSignal.any([lifecycle, profileScope.signal]) : lifecycle;
+  const privatePath = (fallback: string, ...parts: string[]) => genshinPrivatePath(profileScope, fallback, ...parts);
+  const privatePanels = profileScope ? privatePath("", "panels") : undefined;
+  const privateAchievements = profileScope ? privatePath("", "achievements") : undefined;
   const wishRoot = new URL("../../", import.meta.url);
-  const reincarnation = createWishReincarnation({ signal, lockFile, readSettings: () => readGenshinWishSettings(wishRoot) });
+  const reincarnation = createWishReincarnation({ signal, lockFile, ...(profileScope ? { stateDirectory: privatePath("", "wish-sim"), legacyDirectory: "", scopedOwner: profileScope } : {}), readSettings: () => readGenshinWishSettings(wishRoot) });
   const wish = createWishCommands({
-    lockFile, signal, readSettings: () => readGenshinWishSettings(wishRoot),
+    lockFile, signal, ...(profileScope ? { storeDirectory: privatePath("", "wish-sim"), scopedOwner: profileScope, poolSource: createWishPoolSource({ legacyDirectory: "", bannerFile: "" }) } : {}), readSettings: () => readGenshinWishSettings(wishRoot),
     saveSettings: (update, active) => updateGenshinWishSettings(wishRoot, update, active, signal),
   });
   const voice = createCharacterVoiceCommands(signal);
   const characterAliases = createGameCharacterAliasCommands(lockFile, signal);
   const publicRank = createGenshinCustomRank(signal);
-  const profiles = createProfileStore(Bun.env.LOTUS_PROFILE_DIR || undefined);
-  const history = createGenshinGachaHistoryStore(historyDirectory, lockFile);
-  const achievements = createAchievementCommand(profiles, lockFile, signal);
+  const profiles = profileScope?.store ?? createProfileStore(Bun.env.LOTUS_PROFILE_DIR || undefined);
+  const history = createGenshinGachaHistoryStore(privatePath(historyDirectory, "gacha"), lockFile, profileScope);
+  const achievements = createAchievementCommand(profiles, lockFile, signal, privateAchievements ? { store: createAchievementProgressStore(privateAchievements, [], lockFile, profileScope) } : undefined);
   const client = createProfileHoyoClient(profiles, hoyoTransport);
-  const monthlyArchive = createGenshinMonthlyArchive(Bun.env.LOTUS_GENSHIN_MONTHLY_DIR?.trim() || monthlyDirectory,
-    Bun.env.LOTUS_GENSHIN_LEGACY_MONTHLY_DIR?.trim() || legacyMonthlyDirectory, lockFile);
+  const monthlyArchive = createGenshinMonthlyArchive(privatePath(Bun.env.LOTUS_GENSHIN_MONTHLY_DIR?.trim() || monthlyDirectory, "monthly"),
+    profileScope ? "" : Bun.env.LOTUS_GENSHIN_LEGACY_MONTHLY_DIR?.trim() || legacyMonthlyDirectory, lockFile, profileScope);
   const monthly = createGenshinMonthlyQuery(profiles, client, signal, { archive: monthlyArchive });
   const monthlyTask = createGenshinMonthlyTask(profiles, client, monthlyArchive, signal);
   const monthlyStatistics = createGenshinStatisticsQuery(profiles, client, monthlyArchive, signal);
   const sevenSaintsDecks = createSevenSaintsDeckQuery(profiles, client, signal);
-  const panelArchive = createGenshinPanelArchive(lockFile);
+  const panelArchive = createGenshinPanelArchive(lockFile, privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", scopedOwner: profileScope } : undefined);
   const exportPanel = createGenshinPanelExport(profiles, panelArchive, signal, readPanelTheme);
   const transferPanel = createGenshinPanelTransfer(profiles, panelArchive, signal, readPanelTheme);
-  const avatarCards = createGenshinAvatarCards(profiles, client, lockFile, signal, { archive: panelArchive });
-  const panelPreferences = createGenshinPanelDamagePreferences(lockFile, signal);
+  const avatarCards = createGenshinAvatarCards(profiles, client, lockFile, signal, { archive: panelArchive, ...(profileScope ? { directory: privatePath("", "avatar-preferences"), scopedOwner: profileScope, legacySource: "", photoStorage: createPrivateAvatarPhotoStorage(privatePath("", "avatar-receipts"), profileScope) } : {}) });
+  const panelPreferences = createGenshinPanelDamagePreferences(lockFile, signal, privatePanels, profileScope ? "" : undefined, profileScope);
   const teamDamage = createTeamDamageQuery(profiles, panelArchive, signal);
   const refreshTalent = createGenshinTalentRefresh(profiles, client, panelArchive, signal);
   const panelImages = createPanelImageCommands(lockFile, signal);
   const changeDamageSettings = createDamageSettingsCommand(signal);
   const personalRecord = createPersonalRecordQuery(profiles, client, lockFile, signal, { qFace: roleQFace });
-  const payLog = createGenshinPayLogCommand(profiles, signal, { lockFile });
+  const payLog = createGenshinPayLogCommand(profiles, signal, { lockFile, ...(profileScope ? { directory: privatePath("", "pay-log-legacy"), activeDirectory: privatePath("", "pay-log"), scopedOwner: profileScope } : {}) });
   const birthdayPhoto = createGenshinBirthdayPhotoCommand(profiles, client, signal);
   const equippedWeapons = createWeaponListQuery(profiles, client, signal);
   const personalChallenge = createPersonalChallengeQuery(profiles, client, signal);
-  const stygianConsentStore = createStygianConsentStore(stygianConsentDirectory, lockFile);
+  const stygianConsentStore = createStygianConsentStore(privatePath(stygianConsentDirectory, "stygian-consent"), lockFile);
   const stygianConsent = createStygianConsentCommand(profiles, stygianConsentStore, signal);
-  const stygianScores = createStygianPersonalScoreStore(stygianPersonalScoreDirectory, lockFile);
+  const stygianScores = createStygianPersonalScoreStore(privatePath(stygianPersonalScoreDirectory, "stygian-scores"), lockFile);
   const recordStygianScore = createPersonalStygianScoreRecorder(stygianConsentStore, stygianScores);
   const personalHardChallenge = createPersonalHardChallengeQuery(profiles, client, signal, undefined, recordStygianScore);
   const stygianGroupRank = createStygianGroupRank(profiles, stygianConsentStore, signal, { readPersonal: stygianScores.read });
-  const tarotCards = createGenshinTarotCards(tarotCardsDirectory, profiles, client, lockFile, signal);
+  const tarotCards = createGenshinTarotCards(privatePath(tarotCardsDirectory, "tarot-cards"), profiles, client, lockFile, signal);
   const fetchShowcase = createGenshinShowcaseClient();
-  const groupRank = createGroupPanelRank(Bun.env.LOTUS_GENSHIN_PANEL_RANK_DIR?.trim() || groupPanelRankDirectory, profiles, lockFile, signal,
+  const groupRank = createGroupPanelRank(privatePath(Bun.env.LOTUS_GENSHIN_PANEL_RANK_DIR?.trim() || groupPanelRankDirectory, "panel-ranks"), profiles, lockFile, signal,
     { official: createGenshinCachedGroupPanels(profiles, client, lockFile), discardedAt: panelArchive.discardedAt, readShowcase: createGenshinGroupShowcaseReader(fetchShowcase),
       readEnemyLevel: panelPreferences.level });
   const groupRankMatches = new WeakMap<GachaContext, Awaited<ReturnType<typeof resolveGroupPanelRank>>>();
-  const showcase = createGenshinShowcaseCommand(profiles, lockFile, signal, { readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, groupRank });
+  const showcase = createGenshinShowcaseCommand(profiles, lockFile, signal, { readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, groupRank, ...(privatePanels ? { privateDirectory: privatePanels, directory: privatePath("", "showcases"), scopedOwner: profileScope } : {}) });
   const panel = createGenshinPanelQuery(profiles, client, lockFile, signal, {
-    groupRank, onOriginal: avatarCards.rememberPanelOriginal, preferences: panelPreferences, readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, qFace: roleQFace,
+    ...(privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", legacyPreferences: "", showcaseDirectory: privatePath("", "showcases"), scopedOwner: profileScope } : {}),
+    groupRank, onProtocolOriginal: avatarCards.rememberProtocolPanelOriginal, onOriginal: avatarCards.rememberPanelOriginal, preferences: panelPreferences, readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, qFace: roleQFace,
   });
   const abyssTeams = createGenshinAbyssTeams(profiles, panelArchive, panel.trainingRoster, signal);
   const sync = createGenshinGachaSync(profiles, client, history);
-  const worldBossRanking = createGenshinWorldBossRanking(rankingDirectory, lockFile);
+  const worldBossRanking = createGenshinWorldBossRanking(privatePath(rankingDirectory, "world-boss"), lockFile, profileScope);
   const worldBossQuery = createWorldBossQuery(profiles, client, worldBossRanking, signal);
   const worldBossRankingQuery = createWorldBossRankingQuery(worldBossRanking, signal);
   const backpackQuery = createGenshinBackpackQuery(profiles, client, signal);
   const repair = createGenshinGachaRepair(
-    fileURLToPath(new URL("../../data/genshin/gacha-repair.sqlite", import.meta.url)), sync.sync, lockFile,
+    privatePath(fileURLToPath(new URL("../../data/genshin/gacha-repair.sqlite", import.meta.url)), "gacha-repair.sqlite"), sync.sync, lockFile, Date.now, profileScope,
   );
   const gachaUpdate = createGachaUpdater((qq, profileId, options?: { isDelegated?: boolean; workflow?: AbortSignal }) => {
     const active = options?.workflow ? AbortSignal.any([signal, options.workflow]) : signal;
     return options?.isDelegated ? sync.sync(qq, profileId, { signal: active }) : repair.update(qq, profileId, { signal: active });
   });
   const externalUpdate = createGachaUpdater((qq, profileId) => sync.syncExternal(qq, profileId, { signal }));
-  const importGacha = createGenshinGachaImport(profiles, history, signal);
+  const importGacha = createGenshinGachaImport(profiles, history, signal, context => {
+    const scope = genshinScope(context as Parameters<typeof genshinScope>[0]);
+    if (!scope || scope !== profileScope || !scope.conversationKey) return;
+    return { owner: scope.owner, scopeKey: JSON.stringify([scope.realmKey, scope.conversationKey, scope.owner]), signal: scope.signal, verify: () => scope.verify() };
+  });
   const publicPool = createGenshinPublicPoolQuery(signal);
   const publicStatistics = createGenshinPublicStatistics(signal);
-  const grow = createGenshinGrowQuery(profiles, lockFile, signal, { client });
+  const grow = createGenshinGrowQuery(profiles, lockFile, signal, { client, archive: panelArchive });
   const blueprint = createGenshinBlueprintQuery(profiles, client, signal);
 
   async function exportHistory(qq: string, profileId: number, version: GenshinUigfExportOptions["version"], context: GachaContext) {
@@ -330,7 +348,7 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
       ]);
       const character = gachaPortraitCharacter(characters.values(), saved?.face) ??
         (saved && !saved.discarded
-          ? gachaPortraitCharacter(characters.values(), (await readLegacyPlayerPortrait("gs", uid, signal).catch(() => undefined))?.face)
+          ? gachaPortraitCharacter(characters.values(), (profileScope ? undefined : await readLegacyPlayerPortrait("gs", uid, signal).catch(() => undefined))?.face)
           : undefined);
       const { face, avatar } = await readGachaPlayerArt(themeDirectory, "gs", nickname || $t("index.text_4bf6868aa0"), character, officialAvatar, signal, roleQFace);
       const options = { uid, records, face, now: new Date(), ...sources };
@@ -397,14 +415,15 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
 
   const cacheSignal = panelCacheRuntime ? AbortSignal.any([signal, panelCacheRuntime.disconnect]) : signal;
   const refreshPanelCache = createGroupPanelCacheRefresh(profiles, createGenshinOfficialGroupPanels(profiles, client, lockFile),
-    lockFile, cacheSignal, panelCacheFilePath(new URL("../../data/genshin-panel-refresh/", import.meta.url)),
+    lockFile, cacheSignal, profileScope ? privatePath("", "panel-refresh") : panelCacheFilePath(new URL("../../data/genshin-panel-refresh/", import.meta.url)),
     readPanelTheme);
-  const stopPanelCache = panelCacheRuntime?.register("gs", refreshPanelCache);
+  const stopPanelCache = profileScope ? undefined : panelCacheRuntime?.register("gs", refreshPanelCache);
 
   return {
     commands: {},
     async dispose() { await stopPanelCache?.(); },
     async gachaUpdate(qq: string, profileId: number, notify?: () => unknown, isDelegated?: boolean, workflow?: AbortSignal) {
+      if (profileScope && (qq !== profileScope.owner || !profileScope.current())) return;
       return withGachaDiagnostics({ game: 'gs', qq, profileId, signal: workflow ?? signal }, async () => {
       try {
         return await gachaUpdate(qq, profileId, notify, { isDelegated, workflow });
@@ -416,6 +435,7 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
     },
     panelRebuild: panel.rebuild,
     async fallbackFeatures(context: GachaContext) {
+      if (profileScope && (genshinScope(context) !== profileScope || signal.aborted)) return [];
       const { normalizedMessage: message, attachment } = context;
       if (voice.features(message, context)) return [genshinVoiceFeature];
       if (matchPanelTransferCommand(message)?.game === "gs") return [$t("index.text_81f59af71e")];
@@ -466,6 +486,7 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
       return [];
     },
     async fallback(_message: string, context: GachaContext) {
+      if (profileScope && (genshinScope(context) !== profileScope || signal.aborted)) return [];
       if (matchesWishReincarnation(context.normalizedMessage)) return reincarnation(context);
       const abyssTeam = matchGenshinAbyssTeam(context.normalizedMessage);
       if (abyssTeam) return abyssTeams(abyssTeam, context);
@@ -574,10 +595,10 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
       if (deviceHelpMatch) return deviceGachaHelp(deviceHelpMatch[1]!);
       const repairMatch = gachaRepairCommand.exec(context.normalizedMessage);
       if (repairMatch) {
-        if (context.isDelegated || !Number.isSafeInteger(context.user_id) || !context.user_id || context.user_id < 1 ||
+        if (context.isDelegated || !genshinCommandOwner(context) ||
             (context.message_type !== "private" && context.message_type !== "group")) return $t("index.text_56f358bf65");
         try {
-          return repair.set(String(context.user_id), !/^(?:关|off)$/iu.test(repairMatch[1] ?? ""));
+          return repair.set(genshinCommandOwner(context)!, !/^(?:关|off)$/iu.test(repairMatch[1] ?? ""));
         } catch {
           return $t("index.text_dd8e83787c");
         }
@@ -589,11 +610,11 @@ export function createModule({ signal, lockFile, runtimeVersion, roleQFace = tru
       if (!matched && !external && !exportMatch && !query) return achievements.main(context, true);
       const profileId = query?.profileId ?? gameCommandProfileId("gs", matched?.[1] ?? external?.[1] ?? exportMatch?.[3]);
       if (profileId > MAX_PROFILE_ID) return;
-      const { user_id } = context;
-      if (typeof user_id !== "number" || !Number.isSafeInteger(user_id) || user_id < 1) {
+      const owner = genshinCommandOwner(context);
+      if (!owner) {
         return $t("index.text_4e4b1e42a3");
       }
-      const qq = String(user_id);
+      const qq = owner;
       if (exportMatch) {
         const version = exportMatch[2] === "v2" ? "v2" : "v4";
         if (context.message_type === "group" && !exportMatch[1]) {

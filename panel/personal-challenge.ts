@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -34,7 +36,7 @@ export function matchPersonalChallenge(message: string): Command | undefined {
 }
 
 interface MessageContext {
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
   readonly inlineImageByteLimit?: number;
@@ -47,12 +49,12 @@ export function createPersonalChallengeQuery(profiles: GenshinRoleProfiles,
   lifecycle: AbortSignal, render = renderPersonalChallenge) {
   return async (command: Command, context: MessageContext) => {
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
-    const user = context.user_id;
+    const user = genshinCommandOwner(context);
     if (context.isDelegated || (context.message_type !== "private" && context.message_type !== "group") ||
-        !user || user < 1 || !Number.isSafeInteger(user)) return $t("panel.personal-challenge.text_18c318d47a");
+        !user) return $t("panel.personal-challenge.text_18c318d47a");
     const { profileId } = command;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.personal-challenge.text_3dd62228d2");
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     const qq = String(user);
     try {
       const initial = await ownedGenshinRole(profiles, qq, profileId);

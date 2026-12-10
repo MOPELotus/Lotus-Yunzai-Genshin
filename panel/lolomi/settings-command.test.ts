@@ -87,3 +87,28 @@ test("首次保存可创建自己的配置目录，已取消生命周期时不�
     expect((await stat(file)).mode & 0o777).toBe(0o600);
   } finally { await rm(work, { force: true, recursive: true }); }
 });
+
+test("opaque settings require explicit game-settings authority and stop after revocation", async () => {
+  const { issueScopedBusinessIdentity } = await import("../../../../lib/scoped-business-identity.ts");
+  const { createProfileStore } = await import("@lotus-yunzai/account");
+  const work = await mkdtemp(join(tmpdir(), "genshin-scoped-settings-"));
+  const principal = "c".repeat(64), storageOwnerKey = `qqbot_${principal}`;
+  let current = true;
+  const signal = new AbortController().signal;
+  const store = createProfileStore(join(work, "profiles"), { scopedOwner: storageOwnerKey, current: () => current });
+  const base = { authRevision: "test-authorization-v1", realmKey: "a".repeat(64), principal, storageOwnerKey, conversationKey: "room", dataRoot: work, store, current: () => current, signal };
+  const ordinary = issueScopedBusinessIdentity(base);
+  const allowed = issueScopedBusinessIdentity({ ...base, permissions: ["game-settings"] });
+  const file = join(work, "config", "genshin-damage.yaml");
+  const run = createDamageSettingsCommand(signal, pathToFileURL(work + sep), "");
+  const context = { message_type: "private", user_id: 42, isBotMaster: () => true };
+  try {
+    expect(await run(check("#标配计算启用"), { ...context, profileOwner: ordinary })).toContain("只有当前机器人主人");
+    expect(await readdir(work)).toEqual([]);
+    expect(await run(check("#标配计算启用"), { message_type: "private", profileOwner: allowed })).toContain("保存");
+    expect(Bun.YAML.parse(await readFile(file, "utf8"))).toEqual({ templateteam: true });
+    current = false;
+    expect(await run(check("#标配计算关闭"), { message_type: "private", profileOwner: allowed })).toBeUndefined();
+    expect(Bun.YAML.parse(await readFile(file, "utf8"))).toEqual({ templateteam: true });
+  } finally { await rm(work, { recursive: true, force: true }); }
+});

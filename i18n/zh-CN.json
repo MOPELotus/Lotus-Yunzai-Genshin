@@ -788,6 +788,8 @@
     "gacha-result-card.text_421c9a76a6": "{name}：新增 {added} 条 · 共 {total} 条",
     "gacha-result-card.text_45f501d999": "官方服务暂时不可用。",
     "gacha-result-card.text_538cdf1b67": "游戏：原神",
+    "gacha-result-card.scoped-result": "档案 {profileId} · UID {uid}\n新增 {added} 条记录{corrected}。",
+    "gacha-result-card.scoped-failure": "档案 {profileId}\n{value3}",
     "gacha-result-card.text_6dbd121ee5": "QQ {qq} · 档案 {profileId} · UID {uid}\n新增 {added} 条记录{corrected}。",
     "gacha-result-card.text_7a351db5c1": "QQ {qq} · 档案 {profileId}\n{value3}",
     "gacha-result-card.text_aef566e1e7": "网络连接失败。",
@@ -3119,6 +3121,16 @@
     },
     "gacha-result-card.text_2e4e657af0": {
       "value1": "修正的记录总数"
+    },
+    "gacha-result-card.scoped-result": {
+      "profileId": "档案编号",
+      "uid": "游戏 UID",
+      "added": "新增记录数",
+      "corrected": "修正记录说明"
+    },
+    "gacha-result-card.scoped-failure": {
+      "profileId": "档案编号",
+      "value3": "分类失败原因"
     },
     "gacha-result-card.text_6dbd121ee5": {
       "qq": "用户 QQ 号",

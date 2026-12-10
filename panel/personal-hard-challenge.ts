@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -26,6 +28,7 @@ export function matchPersonalHardChallenge(message: string): Command | undefined
 }
 
 interface MessageContext extends GroupRankContext {
+  readonly profileOwner?: ScopedBusinessIdentity;
   readonly sub_type?: string;
   readonly privateCredentialSignal?: AbortSignal;
 }
@@ -36,11 +39,11 @@ export function createPersonalHardChallengeQuery(profiles: GenshinRoleProfiles,
   lifecycle: AbortSignal, render = renderPersonalHardChallenge, recordSolo?: RecordPersonalStygianScore) {
   return async (selection: Command, context: MessageContext) => {
     const connection = context.message_type === "group" ? context.groupActivitySignal : context.privateCredentialSignal;
-    const signal = connection ? AbortSignal.any([lifecycle, connection]) : lifecycle;
+    const signal = genshinScopedSignal(context, connection ? AbortSignal.any([lifecycle, connection]) : lifecycle);
     if (signal.aborted) return;
-    const user = context.user_id;
+    const user = genshinCommandOwner(context);
     if (context.isDelegated || (context.message_type !== "private" && context.message_type !== "group") ||
-        !user || user < 1 || !Number.isSafeInteger(user)) return $t("panel.personal-hard-challenge.text_4d1c8d4023");
+        !user) return $t("panel.personal-hard-challenge.text_4d1c8d4023");
     const { profileId } = selection;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.personal-hard-challenge.text_b4ba5fed47", { "MAX_PROFILE_ID": MAX_PROFILE_ID });
     const qq = String(user);

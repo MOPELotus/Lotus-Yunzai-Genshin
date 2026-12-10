@@ -1,3 +1,4 @@
+import type { WishScopedOwner } from "./wish-sim/store.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -38,8 +39,8 @@ function missing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 }
 
-function checkIdentity(qq: string, uid: string) {
-  if (!/^[1-9]\d*$/u.test(qq) || !/^[1-9]\d*$/u.test(uid)) throw new TypeError($t("gacha-store.text_97932feb47"));
+function checkIdentity(qq: string, uid: string, owner?: string) {
+  if (!(owner === undefined ? /^[1-9]\d*$/u.test(qq) : qq === owner) || !/^[1-9]\d*$/u.test(uid)) throw new TypeError($t("gacha-store.text_97932feb47"));
 }
 
 function stamp(info: BigIntStats): string {
@@ -224,9 +225,12 @@ function decodePool(file: Snapshot): unknown[] {
   return value;
 }
 
-export function createGenshinGachaHistoryStore(directory: string, acquireLock: AcquireRoleArchiveLock) {
+export function createGenshinGachaHistoryStore(directory: string, acquireLock: AcquireRoleArchiveLock, scopedOwner?: WishScopedOwner) {
+  if (scopedOwner && !/^qqbot_[a-f0-9]{64}$/u.test(scopedOwner.owner)) throw new TypeError("invalid-scoped-gacha-owner");
+  const current = () => { if (scopedOwner && (scopedOwner.signal?.aborted || !scopedOwner.current())) throw new DOMException("scoped-gacha-revoked", "AbortError"); };
   async function locate({ qq, uid }: Identity, create: boolean) {
-    checkIdentity(qq, uid);
+    current();
+    checkIdentity(qq, uid, scopedOwner?.owner);
     if (create) {
       const first = await mkdir(directory, { recursive: true, mode: 0o700 });
       if (first) {
@@ -257,21 +261,27 @@ export function createGenshinGachaHistoryStore(directory: string, acquireLock: A
     async readBeginner(qq: string, uid: string): Promise<unknown[]> {
       const role = await locate({ qq, uid }, false);
       const file = role && await readSnapshot(join(role, "100.json"));
+      current();
       return file ? decodePool(file) : [];
     },
     async read(qq: string, uid: string): Promise<StoredPools> {
       const identity = { qq, uid };
       const role = await locate(identity, false);
+      current();
       if (!role) return {};
       const lock = await acquireLock(join(role, lockName), subject);
       try {
+        current();
         await recover(role, identity);
-        return (await readPools(role)).values;
+        const result = (await readPools(role)).values;
+        current();
+        return result;
       } finally {
         lock.close();
       }
     },
-    async merge(identity: Identity, latest: GenshinGachaSnapshot, verifyProfile: () => Promise<void>, publishRepair?: PublishGenshinGachaRepair) {
+    async merge(identity: Identity, latest: GenshinGachaSnapshot, verifyOriginal: () => Promise<void>, publishRepair?: PublishGenshinGachaRepair) {
+      const verifyProfile = async () => { current(); await verifyOriginal(); current(); };
       if (identity.uid !== latest.uid) throw new TypeError($t("gacha-store.text_21a8ce0880"));
       await verifyProfile();
       const role = (await locate(identity, true))!;
@@ -312,6 +322,7 @@ export function createGenshinGachaHistoryStore(directory: string, acquireLock: A
           await verifyProfile();
           for (const [type, file] of files) if (currentStamp(poolPath(role, type)) !== file?.stamp) throw changed();
           const publish = () => {
+            current();
             linkSync(temporary, join(role, journalName));
             committed = true;
           };

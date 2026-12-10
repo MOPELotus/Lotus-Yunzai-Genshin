@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
+type ScopedArchiveOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 import { object, readPanel, type PanelCatalog, type PanelSnapshot } from "./model.ts";
 
 export type ReadPanelDeletionBoundary = (qq: string, uid: string) => Promise<number | undefined>;
@@ -18,11 +19,12 @@ const version = (raw: unknown) => {
 };
 
 export function createGenshinShowcaseStorage(privateDirectory: string, lock: AcquireRoleArchiveLock,
-  directory = Bun.env.LOTUS_GENSHIN_SHOWCASE_DIR?.trim() || join(privateDirectory, "showcases"),
-  discardedAt: ReadPanelDeletionBoundary = async () => undefined) {
-  const store = createRoleJsonArchive(directory, lock, { subject: $t("panel.showcase-storage.text_e6541cd68b"), lockSuffix: "showcase", maxBytes: maximumBytes, rejectNull: true });
+  directory: string | undefined = undefined,
+  discardedAt: ReadPanelDeletionBoundary = async () => undefined, scopedOwner?: ScopedArchiveOwner) {
+  const archiveDirectory = directory ?? (scopedOwner ? join(privateDirectory, "showcases") : Bun.env.LOTUS_GENSHIN_SHOWCASE_DIR?.trim() || join(privateDirectory, "showcases"));
+  const store = createRoleJsonArchive(archiveDirectory, lock, { scopedOwner, subject: $t("panel.showcase-storage.text_e6541cd68b"), lockSuffix: "showcase", maxBytes: maximumBytes, rejectNull: true });
   async function separate() {
-    const [privateRoot, publicRoot] = await Promise.all([privateDirectory, directory].map(path =>
+    const [privateRoot, publicRoot] = await Promise.all([privateDirectory, archiveDirectory].map(path =>
       realpath(path).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error;
         return resolve(path);

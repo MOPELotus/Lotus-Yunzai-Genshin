@@ -1,3 +1,5 @@
+import { genshinScope, genshinScopedSignal } from "../../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../../packages/i18n/index.ts";
 import messageCatalog from "../../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -16,6 +18,7 @@ const ownerOnly = $t("panel.lolomi.settings-command.text_4ba6c5fa6f");
 type Change = { key: typeof features[keyof typeof features]; enabled: boolean };
 interface Context {
   readonly user_id?: number;
+  readonly profileOwner?: ScopedBusinessIdentity;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
   readonly isBotMaster?: (userId: number) => boolean;
@@ -30,11 +33,14 @@ export function matchDamageSettingsCommand(message: string): Change | undefined 
 
 export function createDamageSettingsCommand(signal: AbortSignal,
   root = new URL("../../../../", import.meta.url), override = damageConfigOverride) {
+  const lifecycle = signal;
   return async ({ key, enabled }: Change, context: Context) => {
+    const signal = genshinScopedSignal(context, lifecycle);
     if (signal.aborted) return;
     const user = context.user_id;
     const canWrite = () => !context.isDelegated && (context.message_type === "group" || context.message_type === "private") &&
-      user !== undefined && Number.isSafeInteger(user) && user > 0 && context.isBotMaster?.(user) === true;
+      (context.profileOwner !== undefined ? genshinScope(context)?.allows("game-settings") === true
+        : user !== undefined && Number.isSafeInteger(user) && user > 0 && context.isBotMaster?.(user) === true);
     if (!canWrite()) return ownerOnly;
     try {
       const changed = await updateLocalConfiguration(root, "genshin-damage", {

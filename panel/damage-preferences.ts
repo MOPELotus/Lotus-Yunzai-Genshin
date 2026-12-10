@@ -3,6 +3,7 @@ import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { gameCommandProfileId, MAX_PROFILE_ID } from "@lotus-yunzai/account";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
+type ScopedArchiveOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 import { genshinDamageEnemyLevel } from "./damage.ts";
 import { object } from "./model.ts";
 
@@ -56,9 +57,10 @@ async function legacyLevel(source: string, qq: string, signal: AbortSignal) {
   }
 }
 
-export function createDamagePreferences(directory: string, lockFile: AcquireRoleArchiveLock, signal: AbortSignal, legacySource?: string) {
+export function createDamagePreferences(directory: string, lockFile: AcquireRoleArchiveLock, signal: AbortSignal, legacySource?: string, scopedOwner?: ScopedArchiveOwner) {
+  if (scopedOwner) legacySource = undefined;
   const archive = createRoleJsonArchive(directory, lockFile, {
-    subject: $t("panel.damage-preferences.text_52948f95bb"), lockSuffix: "damage-preferences", maxBytes: 4096, rejectNull: true,
+    scopedOwner, subject: $t("panel.damage-preferences.text_52948f95bb"), lockSuffix: "damage-preferences", maxBytes: 4096, rejectNull: true,
   });
   const key = "1";
   return {

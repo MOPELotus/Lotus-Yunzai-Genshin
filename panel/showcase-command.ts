@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -35,6 +37,7 @@ export function matchGenshinShowcase(message: string) {
 }
 
 interface ShowcaseContext extends GroupRankContext {
+  readonly profileOwner?: ScopedBusinessIdentity;
   readonly privateCredentialSignal?: AbortSignal;
   reply(text: string): unknown;
 }
@@ -42,13 +45,16 @@ interface ShowcaseContext extends GroupRankContext {
 export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock: AcquireRoleArchiveLock, lifecycle: AbortSignal, {
   privateDirectory = Bun.env.LOTUS_GENSHIN_PANEL_DIR?.trim() || defaultPanelDirectory,
   readPanelDeletionBoundary,
-  storage = createGenshinShowcaseStorage(privateDirectory, lock, undefined, readPanelDeletionBoundary),
+  scopedOwner,
+  directory,
+  storage = createGenshinShowcaseStorage(privateDirectory, lock, directory, readPanelDeletionBoundary, scopedOwner),
   fetchShowcase = createGenshinShowcaseClient(),
   readSelector = readGenshinShowcaseServer,
   groupRank,
   theme = readPanelTheme,
   render = renderPanelList,
 }: {
+  readonly scopedOwner?: Parameters<typeof createGenshinShowcaseStorage>[4]; readonly directory?: string;
   readonly readPanelDeletionBoundary?: ReadPanelDeletionBoundary; readonly privateDirectory?: string; readonly storage?: ReturnType<typeof createGenshinShowcaseStorage>;
   readonly fetchShowcase?: ReturnType<typeof createGenshinShowcaseClient>; readonly readSelector?: typeof readGenshinShowcaseServer;
   readonly groupRank?: Pick<ReturnType<typeof createGroupPanelRank>, "register">;
@@ -57,14 +63,14 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
   return async (command: NonNullable<ReturnType<typeof matchGenshinShowcase>>, context: ShowcaseContext) => {
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
     if (typeof command === "string") return command;
-    const user = context.user_id;
-    if (!user || !Number.isSafeInteger(user) || user < 1 || context.isDelegated ||
+    const user = genshinCommandOwner(context);
+    if (!user || context.isDelegated ||
         (context.message_type !== "group" && context.message_type !== "private")) {
       return $t("panel.showcase-command.text_b1aeeab3a3");
     }
     const { uid, profileId, explicitProfile } = command;
     if (profileId > MAX_PROFILE_ID) return $t("panel.showcase-command.text_3dd62228d2");
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     const qq = String(user);
     try {
       // An explicitly supplied UID is independently public. A profile selector is always verified.

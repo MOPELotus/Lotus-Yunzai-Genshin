@@ -1,3 +1,5 @@
+import { issueScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
+import type { MessageEvent, ReplyOptions } from "../../lib/messages.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -180,3 +182,48 @@ test("duplicate, uncertain and expired claim responses are never retried", () =>
   expect(claims).toBe(3);
   expect(refreshes).toBe(0);
 }));
+
+
+test("opaque birthday scope uses real delivery receipts and revocation prevents a claim", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lotus-birthday-opaque-"));
+  const principal = "a".repeat(64), owner = `qqbot_${principal}`;
+  const lifecycle = new AbortController();
+  let current = true, receipt = true, revokeOnImage = false;
+  try {
+    // Use actual scoped account storage and role selection, not a mocked account resolver.
+    const parsed = Bun.YAML.parse(profile()) as { user: { qq: string } };
+    parsed.user.qq = owner;
+    await writeFile(join(root, `${owner}-2.yaml`), Bun.YAML.stringify(parsed));
+    const profiles = createProfileStore(root, { scopedOwner: owner, current: () => current });
+    const scope = issueScopedBusinessIdentity({authRevision:"fixture-revision", realmKey: "b".repeat(64), principal, conversationKey: "group-fixture",
+      store: profiles, dataRoot: root, storageOwnerKey: owner, current: () => current, signal: lifecycle.signal });
+    let claims = 0;
+    const run = createGenshinBirthdayPhotoCommand(scope.store, { async refreshCredentials() { throw Error("unexpected refresh"); } }, lifecycle.signal, {
+      async transport(url) {
+        if (url.pathname.endsWith("/account")) return badge();
+        if (url.pathname.endsWith("/index")) return list([card]);
+        claims++;
+        return Response.json({ retcode: 0 });
+      }, loadArt: photo,
+    });
+    const context = { profileOwner: scope, message_type: "group",
+      protocolMessage: {} as NonNullable<MessageEvent["protocolMessage"]>,
+      async reply(message: unknown, _quote?: boolean, options?: ReplyOptions) {
+        if (typeof message !== "string") {
+          expect(options?.onDelivered).toBeUndefined();
+          if (revokeOnImage) current = false;
+          if (receipt) await options?.onProtocolDelivered?.({} as Parameters<NonNullable<ReplyOptions["onProtocolDelivered"]>>[0]);
+        }
+        return true;
+      } };
+    expect(await run(command, context)).toEqual([]);
+    expect(claims).toBe(1);
+    receipt = false;
+    expect(await run(command, context)).toEqual([]);
+    expect(claims).toBe(1);
+    receipt = true; revokeOnImage = true;
+    expect(await run(command, context)).toBeUndefined();
+    expect(claims).toBe(1);
+    expect(await run(command, { ...context, profileOwner: { ...scope } })).toContain("本人好友私聊或群聊");
+  } finally { lifecycle.abort(); await rm(root, { recursive: true, force: true }); }
+});

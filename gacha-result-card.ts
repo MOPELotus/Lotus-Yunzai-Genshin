@@ -28,7 +28,7 @@ export function renderGenshinGachaResult(
   const added = pools.reduce((sum, pool) => sum + pool.added, 0);
   const corrected = pools.some(pool => pool.corrected !== undefined)
     ? $t("gacha-result-card.text_2e4e657af0", { "value1": pools.reduce((sum, pool) => sum + (pool.corrected ?? 0), 0) }) : "";
-  const lead = $t("gacha-result-card.text_6dbd121ee5", { "qq": qq, "profileId": profileId, "uid": uid, "added": added, "corrected": corrected });
+  const lead = $t(qq.startsWith("qqbot_") ? "gacha-result-card.scoped-result" : "gacha-result-card.text_6dbd121ee5", { "qq": qq, "profileId": profileId, "uid": uid, "added": added, "corrected": corrected });
   return renderStatusCard(title, lead, [
     $t("gacha-result-card.text_538cdf1b67"), $t("gacha-result-card.text_2c412ea583", { "value1": gameRegionDisplayName("gs", region) }),
     ...pools.map((pool) => $t("gacha-result-card.text_421c9a76a6", { "name": pool.name, "added": pool.added, "total": pool.total })),
@@ -44,5 +44,5 @@ export function renderGenshinGachaFailure(
   },
   options?: StatusCardOptions,
 ) {
-  return renderStatusCard(title, $t("gacha-result-card.text_7a351db5c1", { "qq": qq, "profileId": profileId, "value3": failureMessages[reason] }), [], at, { ...options, brandGame: "原神" });
+  return renderStatusCard(title, $t(qq.startsWith("qqbot_") ? "gacha-result-card.scoped-failure" : "gacha-result-card.text_7a351db5c1", { "qq": qq, "profileId": profileId, "value3": failureMessages[reason] }), [], at, { ...options, brandGame: "原神" });
 }

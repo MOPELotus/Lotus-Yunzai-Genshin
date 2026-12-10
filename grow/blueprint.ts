@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -19,7 +21,7 @@ export function matchGenshinBlueprint(message: string) {
 }
 
 interface MessageContext {
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly self_id?: number;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
@@ -34,14 +36,15 @@ export function createGenshinBlueprintQuery(profiles: GenshinRoleProfiles,
   return async (command: NonNullable<ReturnType<typeof matchGenshinBlueprint>>, context: MessageContext) => {
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
     if (command.type === "help") return usage;
-    const { user_id: user, self_id: bot, message_type: scene, message } = context;
-    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || !Number.isSafeInteger(user) || user < 1 || user === bot ||
+    const user = genshinCommandOwner(context);
+    const { self_id: bot, message_type: scene, message } = context;
+    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || user === String(bot) ||
         (Array.isArray(message) && message.some(part => part.type === "at" && String(part.qq) !== String(bot)))) {
       return $t("grow.blueprint.text_7f41cb3f53");
     }
     const { code, profileId } = command;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("grow.blueprint.text_3dd62228d2");
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     const qq = String(user);
     try {
       const { source, accountId } = await ownedGenshinRole(profiles, qq, profileId);

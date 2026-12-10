@@ -1,3 +1,4 @@
+import { genshinCommandOwner, genshinScope, genshinScopedSignal } from "../scoped-context.ts";
 import type { AvatarPhotoContext } from "./avatar-card-original.ts";
 import type { PanelPhoto } from "./theme.ts";
 import { panelQueryUser } from "../../../lib/panel-query-target.ts";
@@ -14,6 +15,7 @@ import { GameRecordRequestError, HoyoRequestError } from "@lotus-yunzai/hoyo-cli
 import { ImageSizeLimitError } from "@lotus-yunzai/skia";
 import { batchInlineImagePages, type BatchedImageForward } from "@lotus-yunzai/skia/forward-images";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
+type ScopedArchiveOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 import { buildArtifactList } from "./artifact-list.ts";
 import { panelListOrder, panelStatisticsPageSize, renderArtifactList, renderDailyMaterialCard, renderDamageCard, renderPanelDetail,
   renderPanelList, renderPanelStatistics } from "./card.ts";
@@ -31,7 +33,9 @@ import { genshinLoginAccount, ownedGenshinRole, type GenshinRoleProfiles } from 
 import type { createGroupPanelRank, GroupRankContext } from "./group-rank.ts";
 import { characterAliasKey, readGameCharacterAliases } from "../../../lib/game-character-aliases.ts";
 import { groupPanelNumber } from "../../../lib/group-panel-rank-settings.ts";
-import type { DeliveryCommandReply } from "../../../lib/commands.ts";
+import { replyConfirmationOptions } from "../../../lib/reply-confirmation.ts";
+import type { ProtocolDeliveredReceipt, MessageEvent } from "../../../lib/messages.ts";
+import type { DeliveryCommandReply, ProtocolDeliveryCommandReply } from "../../../lib/commands.ts";
 import type { LegacyPanelRecoveryOffer } from "../../../lib/legacy-panel-recovery-flow.ts";
 import type { ReplyOptions } from "../../../lib/messages.ts";
 import type { PanelRebuilder } from "../../../lib/panel-rebuild.ts";
@@ -65,6 +69,7 @@ function panelDiscardedAt(input: unknown): number {
 }
 
 async function oldPanel(root: string, uid: string, catalog: PanelCatalog, includeMysRoster = false) {
+  if (!root) return;
   if (!/^[1-9]\d{8,9}$/u.test(uid)) throw new TypeError($t("panel.panel.text_f50473395d"));
   return readOldPanelFile(join(root, `${uid}.json`), uid, catalog, includeMysRoster);
 }
@@ -100,9 +105,11 @@ async function readOldPanelFile(path: string, uid: string, catalog: PanelCatalog
 export function createGenshinPanelArchive(lockFile: AcquireRoleArchiveLock, {
   archiveDirectory = Bun.env.LOTUS_GENSHIN_PANEL_DIR?.trim() || mainDirectory,
   legacyDirectory = Bun.env.LOTUS_GENSHIN_LEGACY_PANEL_DIR?.trim() || previousDirectory,
-}: { readonly archiveDirectory?: string; readonly legacyDirectory?: string } = {}) {
-  const store = createRoleJsonArchive(archiveDirectory, lockFile, { subject: $t("panel.panel.text_0b3ee04b94"), lockSuffix: "panel", maxBytes: limit, rejectNull: true });
-  const talents = createRefreshedTalentArchive(archiveDirectory, lockFile);
+  scopedOwner,
+}: { readonly archiveDirectory?: string; readonly scopedOwner?: ScopedArchiveOwner; readonly legacyDirectory?: string } = {}) {
+  if (scopedOwner) legacyDirectory = "";
+  const store = createRoleJsonArchive(archiveDirectory, lockFile, { scopedOwner, subject: $t("panel.panel.text_0b3ee04b94"), lockSuffix: "panel", maxBytes: limit, rejectNull: true });
+  const talents = createRefreshedTalentArchive(archiveDirectory, lockFile, scopedOwner);
   return {
     talents,
     update: store.update,
@@ -167,12 +174,12 @@ const renderDetail: Renderers["detail"] = (snapshot, avatar, theme, options) =>
     : renderPanelDetail(snapshot, avatar, theme, options);
 
 type Image = { readonly type: "image"; readonly file: Uint8Array };
-type Reply = string | Image | DeliveryCommandReply | readonly [] | { readonly type: "forward"; readonly nodes: readonly (string | Image)[] } | BatchedImageForward;
+type Reply = string | Image | DeliveryCommandReply | ProtocolDeliveryCommandReply | readonly [] | { readonly type: "forward"; readonly nodes: readonly (string | Image)[] } | BatchedImageForward;
 
 export function createGenshinPanelDamagePreferences(lockFile: AcquireRoleArchiveLock, signal: AbortSignal,
   archiveDirectory = Bun.env.LOTUS_GENSHIN_PANEL_DIR?.trim() || mainDirectory,
-  legacyPreferences = Bun.env.LOTUS_GENSHIN_PANEL_LEGACY_REDIS_URL?.trim()) {
-  return createDamagePreferences(join(archiveDirectory, "preferences"), lockFile, signal, legacyPreferences);
+  legacyPreferences = Bun.env.LOTUS_GENSHIN_PANEL_LEGACY_REDIS_URL?.trim(), scopedOwner?: ScopedArchiveOwner) {
+  return createDamagePreferences(join(archiveDirectory, "preferences"), lockFile, signal, legacyPreferences, scopedOwner);
 }
 
 export function createGenshinPanelQuery(
@@ -180,11 +187,14 @@ export function createGenshinPanelQuery(
   client: DailyMaterialClient & Parameters<typeof createTrainingRoster>[2], lockFile: AcquireRoleArchiveLock, signal: AbortSignal, {
     archiveDirectory = Bun.env.LOTUS_GENSHIN_PANEL_DIR?.trim() || mainDirectory,
     legacyDirectory = Bun.env.LOTUS_GENSHIN_LEGACY_PANEL_DIR?.trim() || previousDirectory,
+    showcaseDirectory,
+    scopedOwner,
     extremePanelFile = bundledExtremePanelFile,
     legacyPreferences = Bun.env.LOTUS_GENSHIN_PANEL_LEGACY_REDIS_URL?.trim(),
-    preferences = createGenshinPanelDamagePreferences(lockFile, signal, archiveDirectory, legacyPreferences),
+    preferences = createGenshinPanelDamagePreferences(lockFile, signal, archiveDirectory, legacyPreferences, scopedOwner),
     groupRank,
     onOriginal,
+    onProtocolOriginal,
     qFace = true,
     readPanelDeletionBoundary,
     fetchShowcase = createGenshinShowcaseClient(),
@@ -192,8 +202,9 @@ export function createGenshinPanelQuery(
     render = { list: renderPanelList, detail: renderDetail, damage: renderDamageCard, artifactList: renderArtifactList },
     theme = readPanelTheme,
     now = Date.now,
-  }: { readonly archiveDirectory?: string; readonly legacyDirectory?: string; readonly extremePanelFile?: string;
+  }: { readonly archiveDirectory?: string; readonly scopedOwner?: ScopedArchiveOwner; readonly legacyDirectory?: string; readonly showcaseDirectory?: string; readonly extremePanelFile?: string;
     readonly legacyPreferences?: string; readonly render?: Renderers; readonly qFace?: boolean;
+    readonly onProtocolOriginal?: (context: AvatarPhotoContext, receipt: ProtocolDeliveredReceipt, photo: PanelPhoto, profileId: number, uid: string) => Promise<void>;
     readonly onOriginal?: (context: AvatarPhotoContext, confirmed: number, photo: PanelPhoto, profileId: number, uid: string) => Promise<void>;
     readonly preferences?: ReturnType<typeof createGenshinPanelDamagePreferences>;
     readonly readPanelDeletionBoundary?: ReadPanelDeletionBoundary;
@@ -204,12 +215,12 @@ export function createGenshinPanelQuery(
       { allows(context: GroupRankContext): boolean | Promise<boolean> };
     readonly theme?: typeof readPanelTheme; readonly now?: () => number } = {},
 ) {
-  const store = createGenshinPanelArchive(lockFile, { archiveDirectory, legacyDirectory });
+  const store = createGenshinPanelArchive(lockFile, { archiveDirectory, legacyDirectory, scopedOwner });
   const panelDeletionBoundary = readPanelDeletionBoundary ?? store.discardedAt;
-  const showcase = createGenshinShowcaseStorage(archiveDirectory, lockFile, undefined, panelDeletionBoundary);
+  const showcase = createGenshinShowcaseStorage(archiveDirectory, lockFile, showcaseDirectory, panelDeletionBoundary, scopedOwner);
   const refreshes = new Set<string>();
-  const dailyRefresh = createDailyMaterialRefresh(archiveDirectory, lockFile, client, now);
-  const trainingRoster = createTrainingRoster(archiveDirectory, lockFile, client, now);
+  const dailyRefresh = createDailyMaterialRefresh(archiveDirectory, lockFile, client, now, scopedOwner);
+  const trainingRoster = createTrainingRoster(archiveDirectory, lockFile, client, now, scopedOwner);
 
   async function trialDamage(original: PanelAvatar, avatar: PanelAvatar, assets: PanelTheme,
     row: Parameters<typeof estimateTrialDamage>[3], level: number | undefined,
@@ -278,12 +289,14 @@ export function createGenshinPanelQuery(
     return result.status === "ready" && result.updated;
   };
 
+  const panelLifecycleSignal = signal;
   const query = async (message: string, context: GroupRankContext & {
     readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
-    readonly privateCredentialSignal?: AbortSignal; readonly inlineImageByteLimit?: number;
+    readonly protocolMessage?: MessageEvent["protocolMessage"]; readonly privateCredentialSignal?: AbortSignal; readonly inlineImageByteLimit?: number;
     readonly offerLegacyPanelRecovery?: LegacyPanelRecoveryOffer;
     readonly reply?: (message: string | Image, quote?: boolean, options?: ReplyOptions) => unknown;
   }): Promise<Reply | undefined> => {
+    const signal = genshinScopedSignal(context, panelLifecycleSignal);
     if (signal.aborted) return;
     const extreme = matchLegacyGenshinExtremePanel(message);
     if (extreme) {
@@ -328,8 +341,8 @@ export function createGenshinPanelQuery(
     if (discard) {
       if (discard.profileId > MAX_PROFILE_ID) return $t("panel.panel.text_3dd62228d2");
       if (context.isDelegated) return $t("panel.panel.text_4421674479");
-      const user = context.user_id;
-      if (!user || !Number.isSafeInteger(user) || user < 1 ||
+      const user = genshinCommandOwner(context);
+      if (!user ||
           (context.message_type !== "private" && context.message_type !== "group")) {
         return $t("panel.panel.text_e1c2234a76");
       }
@@ -413,9 +426,9 @@ export function createGenshinPanelQuery(
         const avatar = changed ? changed.avatar : original;
         const change = changed ? { command: text(message), equipped: changed.equipped } : undefined;
         const mode = command.mode ?? "profile";
-        const user = context.user_id;
+        const user = genshinCommandOwner(context);
         const enemyLevel = mode === "damage" || mode === "profile"
-          ? user && Number.isSafeInteger(user) && user > 0 ? await preferences.level(String(user)) : undefined
+          ? user ? await preferences.level(String(user)) : undefined
           : undefined;
         const estimateOptions = { includeComparison: mode === "damage" };
         const model = mode === "damage" || mode === "profile" ? changed
@@ -490,9 +503,9 @@ export function createGenshinPanelQuery(
     }
     if (materialDay && context.isDelegated) return $t("panel.panel.text_657b676110");
     const user = command && ["list", "detail", "artifact-list", "statistics", "change"].includes(command.type)
-      ? panelQueryUser(context) : context.user_id;
+      ? (genshinScope(context) ? genshinCommandOwner(context) : panelQueryUser(context)) : genshinCommandOwner(context);
     if (reload && context.isDelegated) return $t("panel.panel.text_f476dbc9db");
-    if (!user || !Number.isSafeInteger(user) || user < 1) return $t("panel.panel.text_ce398b54ec");
+    if (!user) return $t("panel.panel.text_ce398b54ec");
     const qq = String(user);
     const offer = command?.type === "update" && context.message_type === "private" && !context.isDelegated
       ? context.offerLegacyPanelRecovery : undefined;
@@ -595,7 +608,7 @@ export function createGenshinPanelQuery(
       const { name, type, mode } = command;
       const observeDetail = type === "detail" && mode === "profile";
       const registerList = !command.uid && (type === "list" || type === "update" || type === "reload") && groupRank?.register;
-      const observedAt = (observeDetail || registerList) && source && user === context.user_id && await groupRank?.allows(context) ? now() : undefined;
+      const observedAt = (observeDetail || registerList) && source && String(user) === genshinCommandOwner(context) && await groupRank?.allows(context) ? now() : undefined;
       const assets = preflight ?? await theme();
       const displayNumber = (value: string | number | undefined) => groupPanelNumber(String(value), assets.commaGroup);
       let snapshot: PanelSnapshot | undefined;
@@ -617,7 +630,7 @@ export function createGenshinPanelQuery(
             await verify();
             let delivered = false;
             const reply = $t("panel.panel.text_e992575344", { "value1": showcaseNames[target.provider] });
-            if (await context.reply(reply, false, { onDelivered() { delivered = true; } }) === true && delivered) {
+            if (await context.reply(reply, false, replyConfirmationOptions(context, () => { delivered = true; })) === true && delivered) {
               await verify();
               if ((await panelDeletionBoundary(qq, uid) ?? 0) !== baseline.discarded) throw new ProfileError("changed", $t("panel.panel.text_93950d2460"));
               const next = await decodeGenshinShowcaseResponse(target, await fetchShowcase(target, active), assets);
@@ -871,7 +884,14 @@ export function createGenshinPanelQuery(
         } catch {}
         await verify();
         if (png) {
-          if (originalPhoto && onOriginal && context.user_id?.toString() === qq) {
+          if (originalPhoto && onProtocolOriginal && genshinScope(context) && genshinCommandOwner(context) === qq) {
+            const photo = originalPhoto;
+            return { type: "protocol-delivery", message: { type: "image", file: png }, async onDelivered(receipt) {
+              await verify();
+              await onProtocolOriginal(context, receipt, photo, profileId, uid);
+            } };
+          }
+          if (originalPhoto && onOriginal && genshinCommandOwner(context) === qq) {
             const photo = originalPhoto;
             return { type: "delivery", message: { type: "image", file: png }, async onDelivered(confirmed) {
               await verify();
@@ -926,7 +946,14 @@ export function createGenshinPanelQuery(
             await groupRank.observe(context, profileId, role, avatar, assets, observedAt, verify).catch(() => undefined);
             await verify();
           }
-          if (original && onOriginal && context.user_id?.toString() === qq) {
+          if (original && onProtocolOriginal && genshinScope(context) && genshinCommandOwner(context) === qq) {
+            const photo = original;
+            return { type: "protocol-delivery", message: { type: "image", file: png }, async onDelivered(receipt) {
+              await verify();
+              await onProtocolOriginal(context, receipt, photo, profileId, uid);
+            } };
+          }
+          if (original && onOriginal && genshinCommandOwner(context) === qq) {
             const photo = original;
             return { type: "delivery", message: { type: "image", file: png }, async onDelivered(confirmed) {
               await verify();
@@ -946,7 +973,7 @@ export function createGenshinPanelQuery(
         await registerList(context, profileId, role, observedAt, verify).catch(() => undefined);
         await verify();
       }
-      const ranking = source && user === context.user_id ? await groupRank?.listMarkers?.(context, profileId, role,
+      const ranking = source && String(user) === genshinCommandOwner(context) ? await groupRank?.listMarkers?.(context, profileId, role,
         avatars.map(avatar => avatar.id)).catch(() => undefined) : undefined;
       const renderList = async (marks?: typeof ranking): Promise<Image[]> => {
         const listOpts = { updated, profileId, qFace, rankMarkers: marks?.markers, rankParticipating: marks?.participating,
@@ -1000,7 +1027,7 @@ export function createGenshinPanelQuery(
         if (marks && !await marks.validate().catch(() => false)) return [];
         let delivered = false;
         try {
-          const accepted = await context.reply(image, false, { onDelivered() { delivered = true; } });
+          const accepted = await context.reply(image, false, replyConfirmationOptions(context, () => { delivered = true; }));
           if (accepted !== true || !delivered) return [];
         } catch {
           return [];

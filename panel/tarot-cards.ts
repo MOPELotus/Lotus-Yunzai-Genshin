@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -111,10 +113,11 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
   }
 
   return async (command: NonNullable<ReturnType<typeof matchGenshinTarotCards>>, context: TarotContext) => {
-    const { user_id: user, self_id: bot, message, privateCredentialSignal: privateSession, groupActivitySignal: groupSession } = context;
+    const { self_id: bot, message, privateCredentialSignal: privateSession, groupActivitySignal: groupSession } = context;
+    const user = genshinCommandOwner(context);
     if (lifecycle.aborted || privateSession?.aborted || groupSession?.aborted) return;
     if (context.isDelegated || (context.message_type !== "private" && context.message_type !== "group") ||
-        !positive(user) || user === bot || (Array.isArray(message) && message.some(part => part.type === "at" && String(part.qq) !== String(bot)))) {
+        !user || user === String(bot) || (Array.isArray(message) && message.some(part => part.type === "at" && String(part.qq) !== String(bot)))) {
       return $t("panel.tarot-cards.text_b0f48c76a3");
     }
     const scope = scopeOf(context);
@@ -122,7 +125,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
     if (command.exchange && !scope) return $t("panel.tarot-cards.text_d0a6f84e81");
     const { profileId } = command;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.tarot-cards.text_3dd62228d2");
-    const signal = AbortSignal.any([lifecycle, ...[privateSession, groupSession].filter((entry): entry is AbortSignal => entry !== undefined)]);
+    const signal = genshinScopedSignal(context, AbortSignal.any([lifecycle, ...[privateSession, groupSession].filter((entry): entry is AbortSignal => entry !== undefined)]));
     const qq = String(user);
 
     try {

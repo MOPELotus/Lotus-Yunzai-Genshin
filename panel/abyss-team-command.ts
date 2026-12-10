@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -19,7 +21,7 @@ export function matchGenshinAbyssTeam(message: string) {
 
 type Context = {
   readonly self_id?: number;
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
   readonly groupActivitySignal?: AbortSignal;
@@ -33,11 +35,11 @@ export function createGenshinAbyssTeams(profiles: GenshinRoleProfiles,
   trainingRoster: ReturnType<typeof createTrainingRoster>, lifecycle: AbortSignal,
   { readPublic = createPublicAbyssTeamsSource(), theme = readPanelTheme, render = renderAbyssTeams } = {}) {
   return async ({ profileId }: { readonly profileId: number }, context: Context) => {
-    const { user_id, self_id, message_type, privateCredentialSignal, groupActivitySignal, message } = context;
-    const signal = AbortSignal.any([lifecycle, ...[privateCredentialSignal, groupActivitySignal].filter((value): value is AbortSignal => !!value)]);
+    const { self_id, message_type, privateCredentialSignal, groupActivitySignal, message } = context;
+    const user_id = genshinCommandOwner(context);
+    const signal = genshinScopedSignal(context, AbortSignal.any([lifecycle, ...[privateCredentialSignal, groupActivitySignal].filter((value): value is AbortSignal => !!value)]));
     if (signal.aborted) return;
     if (context.isDelegated || (message_type !== "private" && message_type !== "group") || !user_id ||
-        !Number.isSafeInteger(user_id) || user_id < 1 ||
         (Array.isArray(message) && message.some(segment => segment.type === "at" && String(segment.qq ?? segment.id) !== String(self_id)))) {
       return $t("panel.abyss-team-command.text_820e7bf5a9");
     }

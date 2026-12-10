@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal, genshinScope, genshinSessionKey } from "./scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -68,7 +70,7 @@ function text(ledger: GenshinPayLog) {
 }
 
 interface Context {
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
   readonly privateCredentialSignal?: AbortSignal;
@@ -77,12 +79,12 @@ interface Context {
 
 export function createGenshinPayLogCommand(profiles: GenshinRoleProfiles, lifecycle: AbortSignal, {
   directory = Bun.env.LOTUS_GENSHIN_PAYMENT_RECORD_DIR?.trim() || defaultDirectory,
-  activeDirectory = Bun.env.LOTUS_GENSHIN_PAYMENT_ACTIVE_DIR?.trim() || onlineDirectory, lockFile,
+  activeDirectory = Bun.env.LOTUS_GENSHIN_PAYMENT_ACTIVE_DIR?.trim() || onlineDirectory, lockFile, scopedOwner,
   fetchPurchases = readOnlineGenshinPayLog, render = renderGenshinPayLog, now = Date.now,
-}: { readonly directory?: string; readonly activeDirectory?: string; readonly lockFile?: AcquireRoleArchiveLock;
+}: { readonly scopedOwner?: Parameters<typeof createRoleJsonArchive>[2]["scopedOwner"]; readonly directory?: string; readonly activeDirectory?: string; readonly lockFile?: AcquireRoleArchiveLock;
   readonly fetchPurchases?: typeof readOnlineGenshinPayLog; readonly render?: typeof renderGenshinPayLog; readonly now?: () => number } = {}) {
   const archive = lockFile && createRoleJsonArchive(activeDirectory, lockFile,
-    { subject: $t("pay-log-command.text_e50a5ac482"), lockSuffix: "pay-log", maxBytes: maxArchiveBytes, rejectNull: true });
+    { subject: $t("pay-log-command.text_e50a5ac482"), lockSuffix: "pay-log", maxBytes: maxArchiveBytes, rejectNull: true, scopedOwner });
   const authorizations = new Map<string, { readonly value: string; readonly at: number; readonly identity: string }>();
   const running = new Set<string>();
   lifecycle.addEventListener("abort", () => authorizations.clear(), { once: true });
@@ -91,19 +93,20 @@ export function createGenshinPayLogCommand(profiles: GenshinRoleProfiles, lifecy
     if (command.kind === "help") return [$t("pay-log-command.text_bd77a0c5bd"),
       $t("pay-log-command.text_b06b7a4e08"),
       $t("pay-log-command.text_57ef19c45c")].join("\n");
-    const user = context.user_id;
-    if (!user || user < 1 || !Number.isSafeInteger(user) || context.isDelegated ||
+    const scoped = genshinScope(context);
+    const user = genshinCommandOwner(context);
+    if (!user || context.isDelegated ||
         (context.message_type !== "private" && context.message_type !== "group")) {
       return $t("pay-log-command.text_34c25cb5f4");
     }
-    if (command.kind !== "read" && (context.message_type !== "private" || !context.privateCredentialSignal)) {
+    if (command.kind !== "read" && (context.message_type !== "private" || !(scoped ? genshinSessionKey(context) : context.privateCredentialSignal))) {
       return command.kind === "update" ? $t("pay-log-command.text_6886445e15") : undefined;
     }
     if (command.kind !== "read" && !archive) return $t("pay-log-command.text_e7ed58f257");
     const { profileId } = command;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("pay-log-command.text_3dd62228d2");
     const qq = String(user);
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     try {
       const initial = await ownedGenshinRole(profiles, qq, profileId);
       const { uid, region, gameBiz } = initial.source.role;
@@ -113,6 +116,7 @@ export function createGenshinPayLogCommand(profiles: GenshinRoleProfiles, lifecy
       }
       async function verify() {
         signal.throwIfAborted();
+        await scoped?.verify();
         const live = await ownedGenshinRole(profiles, qq, profileId).catch(() => undefined);
         if (!live || live.accountId !== initial.accountId || live.source.revision !== initial.source.revision ||
             live.source.role.uid !== uid || live.source.role.region !== region || live.source.role.gameBiz !== gameBiz) {
@@ -122,12 +126,12 @@ export function createGenshinPayLogCommand(profiles: GenshinRoleProfiles, lifecy
       }
 
       await verify();
-      const key = `${qq}:${profileId}`;
+      const key = JSON.stringify([scoped ? genshinSessionKey(context) : qq, profileId]);
       const identity = `${initial.accountId}:${uid}`;
       let result: GenshinPayLog | undefined;
       if (command.kind === "read") {
         const live = await archive?.read(qq, uid);
-        result = live ? readLegacyGenshinPayLog(live, uid) : await readArchive(directory, qq, uid, signal);
+        result = live ? readLegacyGenshinPayLog(live, uid) : scopedOwner ? undefined : await readArchive(directory, qq, uid, signal);
       } else if (archive) {
         const roleKey = `${qq}:${uid}`;
         if (running.has(roleKey)) return $t("pay-log-command.text_a2b1a1976e");

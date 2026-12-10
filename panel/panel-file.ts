@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal, genshinScope } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -9,7 +11,7 @@ import type { createGenshinPanelArchive } from "./panel.ts";
 import type { PanelCatalog, PanelSnapshot } from "./model.ts";
 
 type ExportContext = Partial<Pick<MessageEvent, "self_id" | "user_id" | "isDelegated" |
-  "privateCredentialSignal" | "uploadFile">> & { readonly message_type?: string };
+  "privateCredentialSignal" | "uploadFile">> & { readonly message_type?: string; readonly profileOwner?: ScopedBusinessIdentity };
 type ExportArchive = Pick<ReturnType<typeof createGenshinPanelArchive>, "discardedAt" | "readPanel">;
 type SignedExportArchive = Pick<ReturnType<typeof createGenshinPanelArchive>, "discardedAt" | "readLegacy">;
 
@@ -35,13 +37,15 @@ export function createGenshinSignedPanelExport(archive: SignedExportArchive, sig
   readCatalog: () => Promise<PanelCatalog>) {
   return async ({ uid, authorize }: { uid: string; authorize(uid: string): Promise<boolean> }, context: ExportContext) => {
     if (signal.aborted) return;
-    const { message_type: messageType, self_id: botId, user_id: userId, isDelegated, privateCredentialSignal, uploadFile } = context;
-    if (messageType !== "private" || isDelegated || !botId || !userId || !privateCredentialSignal) {
+    const { message_type: messageType, self_id: botId, isDelegated, uploadFile } = context;
+    const privateCredentialSignal = context.privateCredentialSignal ?? genshinScope(context)?.signal;
+    const userId = genshinCommandOwner(context);
+    if (messageType !== "private" || isDelegated || (!botId && !genshinScope(context)) || !userId || !privateCredentialSignal) {
       return $t("panel.panel-file.text_422a7cd8e3");
     }
     if (!/^[1-9]\d{8,9}$/u.test(uid)) return $t("panel.panel-file.text_34e040d89e");
     if (!uploadFile) return $t("panel.panel-file.text_018bb6b443");
-    const active = AbortSignal.any([signal, privateCredentialSignal]);
+    const active = genshinScopedSignal(context, AbortSignal.any([signal, privateCredentialSignal]));
     const qq = String(userId);
     const verify = async () => {
       active.throwIfAborted();
@@ -78,13 +82,15 @@ export function createGenshinPanelExport(profiles: GenshinRoleProfiles, archive:
   readCatalog: () => Promise<PanelCatalog>) {
   return async ({ profileId }: { profileId: number }, context: ExportContext) => {
     if (signal.aborted) return;
-    const { message_type: messageType, self_id: botId, user_id: userId, isDelegated, privateCredentialSignal, uploadFile } = context;
+    const { message_type: messageType, self_id: botId, isDelegated, uploadFile } = context;
+    const privateCredentialSignal = context.privateCredentialSignal ?? genshinScope(context)?.signal;
     if (!Number.isSafeInteger(profileId) || profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.panel-file.text_68901e8078", { "MAX_PROFILE_ID": MAX_PROFILE_ID });
-    if (messageType !== "private" || isDelegated || !botId || !userId || !privateCredentialSignal) {
+    const userId = genshinCommandOwner(context);
+    if (messageType !== "private" || isDelegated || (!botId && !genshinScope(context)) || !userId || !privateCredentialSignal) {
       return $t("panel.panel-file.text_422a7cd8e3");
     }
     if (!uploadFile) return $t("panel.panel-file.text_018bb6b443");
-    const active = AbortSignal.any([signal, privateCredentialSignal]);
+    const active = genshinScopedSignal(context, AbortSignal.any([signal, privateCredentialSignal]));
     const qq = String(userId);
     try {
       active.throwIfAborted();

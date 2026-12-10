@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -56,7 +58,7 @@ interface Client {
     Promise<{ readonly overview: Json; readonly avatars: readonly Json[]; readonly revision: string; readonly gcg?: GenshinGcgSummary }>;
 }
 interface MessageContext {
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
   readonly privateCredentialSignal?: AbortSignal;
@@ -79,16 +81,17 @@ export function createPersonalRecordQuery(profiles: GenshinRoleDirectory, client
     readonly roster?: typeof renderPersonalRoster; readonly overview?: typeof renderPersonalOverview; readonly explore?: typeof renderPersonalExploration; readonly qFace?: boolean } = {},
 ) {
   return async (command: NonNullable<ReturnType<typeof matchPersonalRecord>>, context: MessageContext): Promise<Reply | undefined> => {
-    const { user_id: user, message_type: scene } = context;
+    const { message_type: scene } = context;
+    const user = genshinCommandOwner(context);
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
-    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || !Number.isSafeInteger(user) || user < 1) {
+    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user) {
       return $t("panel.personal-record.text_7edeb33d07");
     }
     const { type } = command;
     let { profileId } = command;
     const qq = String(user);
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.personal-record.text_3dd62228d2");
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     const includeRoster = type === "roster";
     const includeExploration = type === "exploration";
     const requestedUid = type === "roster" ? command.uid : undefined;

@@ -4,6 +4,7 @@ const $t = createTextTranslator("genshin", messageCatalog.messages);
 import type { ProfileRequestContext } from "@lotus-yunzai/account";
 import { HoyoRequestError } from "@lotus-yunzai/hoyo-client";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
+type ScopedArchiveOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 import { join } from "node:path";
 import { dailyMaterialTalentCap } from "./daily-materials.ts";
 import { object, officialPanel, readPanel, talentKeys, whole, type Json, type PanelSnapshot } from "./model.ts";
@@ -24,9 +25,9 @@ export interface DailyMaterialClient {
   }): Promise<Result>;
 }
 
-export function createDailyMaterialRefresh(directory: string, lock: AcquireRoleArchiveLock, client: DailyMaterialClient, now: () => number) {
+export function createDailyMaterialRefresh(directory: string, lock: AcquireRoleArchiveLock, client: DailyMaterialClient, now: () => number, scopedOwner?: ScopedArchiveOwner) {
   const archive = createRoleJsonArchive(join(directory, "daily-materials"), lock,
-    { subject: $t("panel.daily-material-refresh.text_bbbd60b78b"), lockSuffix: "daily-materials", maxBytes: 1024 * 1024, rejectNull: true });
+    { scopedOwner, subject: $t("panel.daily-material-refresh.text_bbbd60b78b"), lockSuffix: "daily-materials", maxBytes: 1024 * 1024, rejectNull: true });
   const pending = new Map<string, Promise<{ snapshot?: PanelSnapshot; revision: string }>>();
 
   return async (source: ProfileRequestContext, accountId: string, assets: PanelTheme, local: PanelSnapshot | undefined,

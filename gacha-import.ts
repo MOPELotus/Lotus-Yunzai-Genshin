@@ -27,9 +27,10 @@ export function createGenshinGachaImport(
   profiles: Pick<ReturnType<typeof createProfileStore>, "savedRole">,
   history: Pick<ReturnType<typeof createGenshinGachaHistoryStore>, "merge">,
   signal: AbortSignal,
+  resolveOwner?: Parameters<typeof createGachaFileImport>[0]["resolveOwner"],
 ) {
   return createGachaFileImport({
-    prefix: "#", gameName: $t("gacha-import.text_d1597c51ed"), signal,
+    resolveOwner, prefix: "#", gameName: $t("gacha-import.text_d1597c51ed"), signal,
     savedRole: (qq, profileId) => profiles.savedRole(qq, profileId, "gs"),
     failure(error, profileId) {
       return profileFailure(error, profileId) ?? (error instanceof TypeError && /^(?:UIGF|该 UIGF)/u.test(error.message)

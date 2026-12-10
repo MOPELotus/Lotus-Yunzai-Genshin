@@ -1,3 +1,6 @@
+import { genshinScope, genshinCommandOwner, genshinScopedSignal, genshinSessionKey } from "./scoped-context.ts";
+import { replyConfirmationOptions } from "../../lib/reply-confirmation.ts";
+import type { MessageEvent, ReplyOptions } from "../../lib/messages.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -30,7 +33,8 @@ interface BirthdayContext extends OwnOperationContext {
   readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
   readonly privateCredentialSignal?: AbortSignal;
   readonly inlineImageByteLimit?: number;
-  reply(message: string | { readonly type: "image"; readonly file: Uint8Array }): unknown;
+  readonly protocolMessage?: MessageEvent["protocolMessage"];
+  reply(message: string | { readonly type: "image"; readonly file: Uint8Array }, quote?: boolean, options?: ReplyOptions): unknown;
 }
 
 interface BirthdayRole {
@@ -129,19 +133,22 @@ export function createGenshinBirthdayPhotoCommand(profiles: GenshinRoleProfiles,
 
   return async ({ profileId }: NonNullable<ReturnType<typeof matchGenshinBirthdayPhoto>>, context: BirthdayContext) => {
     const { user_id: user, self_id: bot, message } = context;
+    const scoped = genshinScope(context);
+    const qq = genshinCommandOwner(context);
+    const scopedSession = scoped && genshinSessionKey(context) && (context.message_type === "private" || context.message_type === "group");
     const groupSession = context.message_type === "group" ? ownOperationSession(context) : undefined;
-    const session = groupSession?.signal ?? (context.message_type === "private" ? context.privateCredentialSignal : undefined);
+    const session = scopedSession ? scoped.signal : context.profileOwner ? undefined :
+      groupSession?.signal ?? (context.message_type === "private" ? context.privateCredentialSignal : undefined);
     if (lifecycle.aborted || session?.aborted) return;
-    if (!session || context.isDelegated || !user || !Number.isSafeInteger(user) || user < 1 ||
-        user === bot || typeof message !== "string" && message?.some(part => part.type === "at" && String(part.qq) !== String(bot))) {
+    if (!session || !qq || context.isDelegated || (!scoped && (!user || !Number.isSafeInteger(user) || user < 1 || user === bot)) || typeof message !== "string" && message?.some(part => part.type === "at" && String(part.qq) !== String(bot))) {
       return $t("birthday-photo.text_2415381388");
     }
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("birthday-photo.text_3dd62228d2");
-    const signal = AbortSignal.any([lifecycle, session]);
-    const qq = String(user);
+    const owner = qq;
+    const signal = AbortSignal.any([genshinScopedSignal(context, lifecycle), session]);
     let key: string | undefined;
     try {
-      const { source, accountId } = await ownedGenshinRole(profiles, qq, profileId);
+      const { source, accountId } = await ownedGenshinRole(profiles, owner, profileId);
       const { uid } = source.role;
       const region = genshinCnRecordRegion(source.role);
       if (!region) return $t("birthday-photo.text_1b67136c52");
@@ -153,7 +160,8 @@ export function createGenshinBirthdayPhotoCommand(profiles: GenshinRoleProfiles,
 
       async function verify() {
         signal.throwIfAborted();
-        const latest = await ownedGenshinRole(profiles, qq, profileId).catch(() => undefined);
+        await scoped?.verify();
+        const latest = await ownedGenshinRole(profiles, owner, profileId).catch(() => undefined);
         if (latest?.accountId !== accountId || latest.source.revision !== revision || !sameRole(source, latest.source)) {
           throw new ProfileError("changed", $t("birthday-photo.text_659fa1f783"));
         }
@@ -178,7 +186,10 @@ export function createGenshinBirthdayPhotoCommand(profiles: GenshinRoleProfiles,
         if (context.inlineImageByteLimit !== undefined && image.byteLength > context.inlineImageByteLimit) {
           return $t("birthday-photo.text_930b87754d", { "name": name });
         }
-        if (await context.reply({ type: "image", file: image }) === false) return [] as const;
+        let delivered = false;
+        const accepted = await context.reply({ type: "image", file: image }, false,
+          scoped ? replyConfirmationOptions(context, () => { delivered = true; }) : undefined);
+        if (accepted === false || scoped && (accepted !== true || !delivered)) return [] as const;
         await verify();
         const result = await request("claim", eventUrl("post_my_draw", uid, region), {
           method: "POST", body: JSON.stringify({ role_id: id }), headers: { Cookie: activity.sessionCookie },

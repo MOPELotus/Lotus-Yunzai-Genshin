@@ -1,9 +1,12 @@
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { delegatedPanelOriginalGrant, isOriginalProfileOwner, type DelegatedPanelOriginalContext } from '../../../lib/delegated-panel-original.ts';
-import type { MessageEvent } from "../../../lib/messages.ts";
+import { genshinScope } from "../scoped-context.ts";
+import type { MessageEvent, ProtocolDeliveredReceipt } from "../../../lib/messages.ts";
 import { isPanelPhoto, type PanelPhoto } from "./theme.ts";
 
 export type AvatarPhotoContext = DelegatedPanelOriginalContext & Partial<Pick<MessageEvent, "self_id" | "user_id" | "group_id" |
-  "isDelegated" | "privateCredentialSignal" | "message_id" | "reply_id" | "lookupReply" | "lookupMediaReply">> & {
+  "protocolMessage" | "isDelegated" | "privateCredentialSignal" | "message_id" | "reply_id" | "lookupReply" | "lookupMediaReply">> & {
+  readonly profileOwner?: ScopedBusinessIdentity;
   readonly adapter?: string;
   readonly message_type?: string;
   readonly message?: string | readonly { readonly type: string; readonly id?: unknown }[];
@@ -58,14 +61,14 @@ function messageNumber(value: string | number | undefined, adapter: "onebot" | "
   if (adapter === "milky" ? id >= 0 : id !== 0 && id >= -2_147_483_648 && id <= 2_147_483_647) return id;
 }
 
-function decode(value: unknown, now: number): Receipt | undefined {
+function decode(value: unknown, now: number, scopedOwner?: string): Receipt | undefined {
   if (typeof value !== "string" || value.length > 4096) return;
   try {
     const record = JSON.parse(value) as Partial<Receipt> | null;
     const owner = record?.owner;
     if (record && owner && isPanelPhoto(record.photo) && positive(owner.profileId) && owner.profileId <= 255 &&
         [owner.uid, owner.region, owner.gameBiz, owner.accountId].every(field => typeof field === "string" && field.length <= 64) &&
-        (owner.qq === undefined || isOriginalProfileOwner(owner.qq)) &&
+        (owner.qq === undefined || isOriginalProfileOwner(owner.qq) || owner.qq === scopedOwner) &&
         (owner.explicitUid === undefined || owner.explicitUid === true) &&
         (record.source === "card" || record.source === "request") && positive(record.expiresAt) &&
         record.expiresAt > now && record.expiresAt <= now + lifetime * 1000) return record as Receipt;
@@ -92,7 +95,24 @@ export function createAvatarPhotoLedger(storage: AvatarPhotoStorage, signal: Abo
     try { await storage.set(key, JSON.stringify(record), lifetime); } catch { /* The in-process receipt remains valid. */ }
   }
 
+  function opaque(context: AvatarPhotoContext) {
+    const cap = genshinScope(context), message = context.protocolMessage;
+    if (!cap || !message || context.isDelegated || signal.aborted || context.privateCredentialSignal?.aborted || context.groupOriginalSignal?.aborted) return;
+    return { cap, message, address: JSON.stringify(["lotus-yunzai:genshin-avatar-original:qqbot", cap.realmKey, cap.owner, cap.authRevision, cap.conversationKey]) };
+  }
   return {
+    async protocolDelivered(context: AvatarPhotoContext, receipt: ProtocolDeliveredReceipt, photo: PanelPhoto, owner: Owner) {
+      const room = opaque(context);
+      if (!room || !isPanelPhoto(photo) || receipt.conversationKey !== room.cap.conversationKey ||
+          JSON.stringify(receipt.scope) !== JSON.stringify(room.message.scope) ||
+          JSON.stringify(receipt.conversation) !== JSON.stringify(room.message.conversation) ||
+          receipt.actor !== room.message.actor || !receipt.id || receipt.id.length > 4096) return;
+      owner = { ...owner, qq: room.cap.owner };
+      const expiresAt = now() + lifetime * 1000;
+      await room.cap.verify();
+      await save(`${room.address}:${receipt.id}`, { photo, owner, source: "card", expiresAt });
+      await room.cap.verify();
+    },
     async delivered(context: AvatarPhotoContext, confirmed: number, photo: PanelPhoto, owner: Owner) {
       const room = scope(context);
       if (signal.aborted || !room || !isPanelPhoto(photo)) return;
@@ -109,6 +129,19 @@ export function createAvatarPhotoLedger(storage: AvatarPhotoStorage, signal: Abo
       ]);
     },
     async find(context: AvatarPhotoContext) {
+      if (context.profileOwner !== undefined) {
+        const scoped = opaque(context), id = scoped?.message.replyTo;
+        if (!scoped || !id || id.length > 4096) return;
+        const key = `${scoped.address}:${id}`;
+        let record = recent.get(key);
+        if (!record || record.expiresAt <= now()) {
+          recent.delete(key);
+          try { record = decode(await storage.get(key), now(), scoped.cap.owner); } catch { return; }
+        }
+        if (!record || record.owner.qq !== scoped.cap.owner || !scoped.cap.current() || signal.aborted) return;
+        remember(key, record);
+        return record;
+      }
       const room = scope(context);
       const session = context.message_type === "group" ? context.groupOriginalSignal : context.privateCredentialSignal;
       if (context.isDelegated || signal.aborted || !room || !session || session.aborted || typeof context.message === "string" ||

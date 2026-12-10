@@ -19,6 +19,9 @@ const log = { uid, crystal: 38217, monthData: [
 ] };
 const profile = (selected: string, profileId: number, owner = 42) => Bun.YAML.stringify({
   user: { qq: String(owner) }, profile: { id: profileId },
+  ...(selected === abroad ? { games: { os: { cookie: `account_id=${account};cookie_token=fixture`,
+    verified_account_id: account, verified_realm: "US", verified_activity_cookie: `ltuid=${account};ltoken=fixture`,
+    current_uid: { gs: abroad }, game_roles: { gs: [{ uid: abroad, region: "os_usa", game_biz: "hk4e_global" }] } } } } : {}),
   account: { stuid: account, stoken: "synthetic", cookie: `account_id=${account};cookie_token=fixture;ltuid=${account};ltoken=fixture`,
     current_uid: { gs: selected }, game_roles: { gs: [uid, other, abroad].map(uid => ({ uid, region: uid === abroad ?
       "os_usa" : uid === other ? "cn_qd01" : "cn_gf01", game_biz: uid === abroad ? "hk4e_global" : "hk4e_cn" })) } },

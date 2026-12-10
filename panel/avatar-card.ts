@@ -1,3 +1,4 @@
+import { genshinCommandOwner, genshinScopedSignal, genshinScope } from "../scoped-context.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -6,9 +7,10 @@ import { fileURLToPath } from "node:url";
 import { gameCommandProfileId, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
 import type { createProfileHoyoClient } from "@lotus-yunzai/hoyo-client";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
+type ScopedArchiveOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 import { characterAliasKey, readGameCharacterAliases, validCharacterAlias } from "../../../lib/game-character-aliases.ts";
-import type { DeliveryCommandReply } from "../../../lib/commands.ts";
-import type { MessageReply } from "../../../lib/messages.ts";
+import type { DeliveryCommandReply, ProtocolDeliveryCommandReply } from "../../../lib/commands.ts";
+import type { MessageReply, ProtocolDeliveredReceipt } from "../../../lib/messages.ts";
 import { findOwnedGenshinUid, ownedGenshinRole, readOwnedGenshinUid, type GenshinRoleDirectory } from "../owned-role.ts";
 import { findRankCharacter } from "../rank-statistics/stats.ts";
 import { createAvatarPhotoLedger, type AvatarPhotoContext, type AvatarPhotoStorage } from "./avatar-card-original.ts";
@@ -145,6 +147,7 @@ function resolve(name: string, assets: PanelTheme) {
 export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client: Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinPersonalRecord">,
   lock: AcquireRoleArchiveLock, lifecycle: AbortSignal, {
     directory = defaultDirectory,
+    scopedOwner,
     legacySource = Bun.env.LOTUS_GENSHIN_PANEL_LEGACY_REDIS_URL?.trim(),
     archive = createGenshinPanelArchive(lock),
     theme = readPanelTheme,
@@ -152,17 +155,17 @@ export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client:
     readLegacy = readLegacyChoices,
     photoStorage = { async get(key) { return globalThis.redis?.get(key); },
       async set(key, value, expiry) { return globalThis.redis?.set(key, value, { EX: expiry }); } },
-  }: { readonly directory?: string; readonly legacySource?: string; readonly archive?: Pick<ReturnType<typeof createGenshinPanelArchive>, "readPanel">;
+  }: { readonly directory?: string; readonly scopedOwner?: ScopedArchiveOwner; readonly legacySource?: string; readonly archive?: Pick<ReturnType<typeof createGenshinPanelArchive>, "readPanel">;
     readonly theme?: typeof readPanelTheme; readonly render?: typeof renderAvatarCard; readonly readLegacy?: typeof readLegacyChoices;
     readonly photoStorage?: AvatarPhotoStorage } = {},
 ) {
-  const settings = createRoleJsonArchive(directory, lock, { subject: $t("panel.avatar-card.text_b7b7aac16c"), lockSuffix: "avatar-choices", maxBytes: 65536, rejectNull: true });
+  const settings = createRoleJsonArchive(directory, lock, { scopedOwner, subject: $t("panel.avatar-card.text_b7b7aac16c"), lockSuffix: "avatar-choices", maxBytes: 65536, rejectNull: true });
   const photos = createAvatarPhotoLedger(photoStorage, lifecycle);
-  async function query(command: Command | undefined, context: AvatarContext): Promise<MessageReply | DeliveryCommandReply | undefined> {
+  async function query(command: Command | undefined, context: AvatarContext): Promise<MessageReply | DeliveryCommandReply | ProtocolDeliveryCommandReply | undefined> {
     if (!command) return;
-    const user = context.user_id;
-    if (context.isDelegated || !user || !Number.isSafeInteger(user) || user < 1 || !["private", "group"].includes(context.message_type ?? "")) return;
-    const signal = AbortSignal.any([lifecycle, ...[context.privateCredentialSignal, context.groupActivitySignal].filter(value => value !== undefined)]);
+    const user = genshinCommandOwner(context);
+    if (context.isDelegated || !user || !["private", "group"].includes(context.message_type ?? "")) return;
+    const signal = genshinScopedSignal(context, AbortSignal.any([lifecycle, ...[context.privateCredentialSignal, context.groupActivitySignal].filter(value => value !== undefined)]));
     if (signal.aborted) return;
     let { profileId } = command;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.avatar-card.text_3dd62228d2");
@@ -195,7 +198,7 @@ export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client:
       const boundedChoices = async () => {
         const stored = object(await settings.read(qq, "1"));
         const local = storedChoices(stored?.choices);
-        if (relation && local[relation] === undefined) {
+        if (relation && local[relation] === undefined && !genshinScope(context)) {
           return (await readLegacy(legacySource, qq, signal))[relation] ?? [];
         }
         return relation ? local[relation] ?? [] : [];
@@ -252,6 +255,10 @@ export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client:
       await verify();
       if (!reply) return $t("panel.avatar-card.text_4840bb2c05", { "name": named.name });
       const { original, ...message } = reply;
+      if (original && genshinScope(context)) return { type: "protocol-delivery", message, async onDelivered(receipt) {
+        await verify();
+        await photos.protocolDelivered(context, receipt, original, { profileId, uid, region, gameBiz, accountId, ...(explicitUid && { explicitUid: true }) });
+      } };
       if (!original || !context.self_id) return message;
       return { type: "delivery", message, async onDelivered(confirmed) {
         await verify();
@@ -269,19 +276,27 @@ export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client:
   return {
     query,
     async rememberPanelOriginal(context: AvatarPhotoContext, confirmed: number, photo: PanelPhoto, profileId: number, uid: string) {
-      if (!context.user_id || lifecycle.aborted) return;
-      const { accountId, source } = await readOwnedGenshinUid(profiles, String(context.user_id), profileId, uid);
+      if (!genshinCommandOwner(context) || lifecycle.aborted) return;
+      const { accountId, source } = await readOwnedGenshinUid(profiles, genshinCommandOwner(context)!, profileId, uid);
       await photos.delivered(context, confirmed, photo, { profileId, uid, accountId,
+        region: source.role.region, gameBiz: source.role.gameBiz, explicitUid: true });
+    },
+    async rememberProtocolPanelOriginal(context: AvatarPhotoContext, receipt: ProtocolDeliveredReceipt, photo: PanelPhoto, profileId: number, uid: string) {
+      const cap = genshinScope(context);
+      if (!cap || lifecycle.aborted) return;
+      const { accountId, source } = await readOwnedGenshinUid(profiles, cap.owner, profileId, uid);
+      await cap.verify();
+      await photos.protocolDelivered(context, receipt, photo, { profileId, uid, accountId,
         region: source.role.region, gameBiz: source.role.gameBiz, explicitUid: true });
     },
     async original(context: AvatarContext): Promise<MessageReply | undefined> {
       try {
         const record = await photos.find(context);
-        const session = context.message_type === "group" ? context.groupOriginalSignal : context.privateCredentialSignal;
-        if (!record || !context.user_id || !session || session.aborted || lifecycle.aborted) return;
+        const session = genshinScope(context)?.signal ?? (context.message_type === "group" ? context.groupOriginalSignal : context.privateCredentialSignal);
+        if (!record || !genshinCommandOwner(context) || !session || session.aborted || lifecycle.aborted) return;
         const { owner } = record;
         async function verify() {
-          const qq = owner.qq ?? String(context.user_id);
+          const qq = owner.qq ?? genshinCommandOwner(context)!;
           const { accountId, source } = owner.explicitUid ? await readOwnedGenshinUid(profiles, qq, owner.profileId, owner.uid) :
             await ownedGenshinRole(profiles, qq, owner.profileId);
           const { uid, region, gameBiz } = source.role;

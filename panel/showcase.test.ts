@@ -156,7 +156,7 @@ test("Miao source model fields preserve actor, costume, talent, weapon, rolls an
   expect(JSON.stringify(normalized)).not.toContain("do not persist");
 });
 
-test("群内普通面板列表、米游社更新和本人展板全量更新登记，手工 UID 与代查不入榜", async () => {
+test("群排行即时扫描当前成员，普通面板与展板更新仍登记，代查仍受限", async () => {
   const root = await mkdtemp(join(tmpdir(), "lotus-gs-rank-panel-entry-"));
   const meta = join(root, "theme", "meta-gs", "character");
   const env = {
@@ -213,23 +213,23 @@ account:
       () => true, () => false,
     );
     const ranking = "#芙宁娜排行";
-    expect(await dispatch(77001, ranking)).toContain("暂无已登记");
+    expect(await dispatch(77001, ranking)).toContain("本轮查询群内已绑定 UID 1 个");
     expect(await dispatch(77001, `#展板更新面板${uid}`)).toMatchObject({ type: "image" });
-    expect(await dispatch(77001, ranking)).toContain("暂无已登记");
+    expect(await dispatch(77001, ranking)).toContain("本轮查询群内已绑定 UID 1 个");
     expect(await dispatch(77001, "#展板更新面板", true)).toContain("本人");
     expect(await dispatch(77001, "#更新面板")).toMatchObject({ type: "image" });
     await dispatch(77001, ranking);
-    expect(requested.filter(entry => entry.path === `/api/uid/${uid}`)).toHaveLength(2);
+    expect(requested.filter(entry => entry.path === `/api/uid/${uid}`)).toHaveLength(1);
     expect(requested.filter(entry => entry.path.includes("/character/")).map(entry => entry.cookie))
       .toEqual(["account_id=12; cookie_token=synthetic-cookie", "account_id=12; cookie_token=synthetic-cookie"]);
-    expect(await dispatch(77002, ranking)).toContain("暂无已登记");
+    expect(await dispatch(77002, ranking)).toContain("本轮查询群内已绑定 UID 1 个");
     expect(await dispatch(77002, "#展板更新面板")).toMatchObject({ type: "image" });
     await dispatch(77002, ranking);
-    expect(requested.filter(entry => entry.path === `/api/uid/${uid}`)).toHaveLength(4);
-    expect(await dispatch(77003, ranking)).toContain("暂无已登记");
+    expect(requested.filter(entry => entry.path === `/api/uid/${uid}`)).toHaveLength(2);
+    expect(await dispatch(77003, ranking)).toContain("本轮查询群内已绑定 UID 1 个");
     expect(await dispatch(77003, "#面板")).toMatchObject({ type: "image" });
     await dispatch(77003, ranking);
-    expect(requested.filter(entry => entry.path === `/api/uid/${uid}`)).toHaveLength(5);
+    expect(requested.filter(entry => entry.path === `/api/uid/${uid}`)).toHaveLength(2);
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of previous) {

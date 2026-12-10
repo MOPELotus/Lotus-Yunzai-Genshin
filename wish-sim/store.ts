@@ -108,7 +108,7 @@ function readData(value: unknown): SimulationData {
     const session = record(entry?.session);
     const weapon = record(session?.weapon);
     const week = record(session?.week);
-    if (!/^(?:private|[1-9]\d*)$/u.test(key) || !entry ||
+    if (!/^(?:private|[1-9]\d*|qqbot_[a-f0-9]{64})$/u.test(key) || !entry ||
       !nonnegative(entry.activeDay, Number.MAX_SAFE_INTEGER) ||
       (entry.expiresAt !== undefined && !nonnegative(entry.expiresAt, Number.MAX_SAFE_INTEGER)) || !session ||
       (entry.today !== undefined && !validToday(entry.today)) ||
@@ -124,7 +124,7 @@ function readData(value: unknown): SimulationData {
   }
   const trssLimits = record(root?.trssLimits);
   if (root?.trssLimits !== undefined && (!trssLimits || Object.entries(trssLimits).some(([key, carry]) =>
-    !/^(?:private|[1-9]\d*)$/u.test(key) || !validLimitCarry(carry)))) {
+    !/^(?:private|[1-9]\d*|qqbot_[a-f0-9]{64})$/u.test(key) || !validLimitCarry(carry)))) {
     throw new TypeError($t("wish-sim.store.text_8fb179f607"));
   }
   return { balance, conversations, flowerImported: root?.flowerImported, trssLimits } as unknown as SimulationData;
@@ -134,9 +134,11 @@ export const wishDailyKey = (time: number) => Math.floor((time + 4 * hour) / wis
 export const wishDayStart = (day: number) => day * wishDayMs - 4 * hour;
 export const wishWeeklyKey = (daily: number) => Math.floor((daily + 3) / 7);
 
-function wishArchive(directory: string, lock: AcquireRoleArchiveLock) {
+export type WishScopedOwner = { readonly owner: string; readonly current: () => boolean; readonly signal?: AbortSignal };
+
+function wishArchive(directory: string, lock: AcquireRoleArchiveLock, scopedOwner?: WishScopedOwner) {
   return createRoleJsonArchive(directory, lock, {
-    subject: $t("wish-sim.store.text_93123d3162"), lockSuffix: "wish-lock", maxBytes: fileLimit, rejectNull: true,
+    scopedOwner, subject: $t("wish-sim.store.text_93123d3162"), lockSuffix: "wish-lock", maxBytes: fileLimit, rejectNull: true,
   });
 }
 
@@ -217,9 +219,9 @@ export function createTrssWishLimitImport(directory: string, lock: AcquireRoleAr
 }
 
 export function createWishStore(
-  directory: string, lock: AcquireRoleArchiveLock, signal: AbortSignal,
+  directory: string, lock: AcquireRoleArchiveLock, signal: AbortSignal, scopedOwner?: WishScopedOwner,
 ) {
-  const archive = wishArchive(directory, lock);
+  const archive = wishArchive(directory, lock, scopedOwner);
 
   return async <T>(
     qq: string, group: string, clock: () => number, { pink, blue }: WishAllowance,

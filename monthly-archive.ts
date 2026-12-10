@@ -1,3 +1,4 @@
+import { isGenshinOwnerKey } from "./scoped-context.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -36,7 +37,7 @@ function object(value: unknown): Record<string, unknown> {
 function assertIdentity({ qq, accountId, uid, region }: GenshinMonthlyIdentity) {
   const overseas = (region === "os_usa" && /^6\d{8}$/u.test(uid)) || (region === "os_euro" && /^7\d{8}$/u.test(uid)) ||
     (region === "os_asia" && /^(?:8|18)\d{8}$/u.test(uid)) || (region === "os_cht" && /^9\d{8}$/u.test(uid));
-  if (!/^[1-9]\d{0,19}$/u.test(qq) || !/^[1-9]\d{0,19}$/u.test(accountId) ||
+  if (!isGenshinOwnerKey(qq) || !/^[1-9]\d{0,19}$/u.test(accountId) ||
       (!overseas && (!/^[1-5]\d{8}$/u.test(uid) || region !== (uid.startsWith("5") ? "cn_qd01" : "cn_gf01")))) invalid();
 }
 
@@ -137,12 +138,12 @@ function ordered(months: Map<number, GenshinArchivedMonth>) {
   return [...months.values()].sort((left, right) => period(right) - period(left));
 }
 
-export function createGenshinMonthlyArchive(directory: string, legacyDirectory: string, acquireLock: AcquireRoleArchiveLock) {
-  const files = createRoleJsonArchive(directory, acquireLock, { subject, lockSuffix: "genshin-monthly", maxBytes, rejectNull: true });
+export function createGenshinMonthlyArchive(directory: string, legacyDirectory: string, acquireLock: AcquireRoleArchiveLock, scopedOwner?: Parameters<typeof createRoleJsonArchive>[2]["scopedOwner"]) {
+  const files = createRoleJsonArchive(directory, acquireLock, { subject, lockSuffix: "genshin-monthly", maxBytes, rejectNull: true, scopedOwner });
   return {
     async read(identity: GenshinMonthlyIdentity) {
       assertIdentity(identity);
-      const months = await legacyFile(legacyDirectory, identity.uid) ?? {};
+      const months = scopedOwner ? {} : await legacyFile(legacyDirectory, identity.uid) ?? {};
       const combined = new Map<number, GenshinArchivedMonth>();
       for (const [key, entries] of Object.entries(months)) {
         const year = checkedYear(key);

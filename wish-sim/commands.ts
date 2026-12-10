@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { mayManageGameSettings, gameSettingsContextCurrent } from "../../../lib/scoped-game-settings.ts";
+import { genshinCommandOwner, genshinScope, genshinScopedSignal, genshinSessionKey, type GenshinScopedContext } from "../scoped-context.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -6,7 +9,7 @@ import type { AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
 import { prepareWishAdministration, matchWishAdministration, summarizeWishAdministration } from "./admin.ts";
 import { drawWish, prepareWeaponPath, type WishPull } from "./draw.ts";
 import { createWishPoolSource, type PoolKind } from "./pools.ts";
-import { createWishStore, type WishToday } from "./store.ts";
+import { createWishStore, type WishToday, type WishScopedOwner } from "./store.ts";
 import { readLegacyWishSettings } from "./settings.ts";
 import { parseWishSettings, wishAllowance, wishDailyDrawLimit, type WishSettings } from "../../../lib/genshin-wish-settings-model.ts";
 import type { CommandForward, RecallableCommandReply } from "../../../lib/commands.ts";
@@ -32,7 +35,7 @@ function parseDraw(message: string): { kind: PoolKind; count: number } | undefin
   return { kind, count: match.size === "单抽" ? 1 : match.size[0] === "百" ? 100 : (times || 1) * 10 };
 }
 
-interface WishContext {
+interface WishContext extends GenshinScopedContext {
   readonly user_id?: number;
   readonly group_id?: number;
   readonly message_type?: string;
@@ -76,13 +79,14 @@ function identity(id: number | undefined): id is number {
 }
 
 export function createWishCommands({
-  lockFile, signal, storeDirectory = Bun.env.LOTUS_GENSHIN_WISH_STATE_DIR?.trim() || directory,
+  lockFile, signal: lifecycle, storeDirectory = Bun.env.LOTUS_GENSHIN_WISH_STATE_DIR?.trim() || directory,
   poolSource = createWishPoolSource(), now = Date.now, random = Math.random, render = renderWishCard,
-  readSettings = readLegacyWishSettings, saveSettings,
+  readSettings = readLegacyWishSettings, saveSettings, scopedOwner,
 }: {
   readonly lockFile: AcquireRoleArchiveLock;
   readonly signal: AbortSignal;
   readonly storeDirectory?: string;
+  readonly scopedOwner?: WishScopedOwner;
   readonly poolSource?: ReturnType<typeof createWishPoolSource>;
   readonly now?: () => number;
   readonly random?: () => number;
@@ -90,9 +94,9 @@ export function createWishCommands({
   readonly readSettings?: () => Promise<WishSettings>;
   readonly saveSettings?: (update: (previous: WishSettings) => WishSettings, active: () => boolean) => Promise<WishSettings>;
 }) {
-  const update = createWishStore(storeDirectory, lockFile, signal);
+  const update = createWishStore(storeDirectory, lockFile, lifecycle, scopedOwner);
 
-  async function drawCards(card: WishCardOptions, issued: string, recallSeconds: number): Promise<WishReply | undefined> {
+  async function drawCards(card: WishCardOptions, issued: string, recallSeconds: number, signal: AbortSignal): Promise<WishReply | undefined> {
     const nodes: ImageReply[] = [];
     try {
       for (let index = 0; index < card.pulls.length; index += 10) {
@@ -123,31 +127,45 @@ export function createWishCommands({
       return $t("wish-sim.commands.text_249f1f80a3");
     }
     if (!draw && !track && !wallet && !setting && !administration) return;
-    if (!identity(context.user_id)) return $t("wish-sim.commands.text_5367f7d23c");
+    const qq = genshinCommandOwner(context);
+    if (!qq) return $t("wish-sim.commands.text_5367f7d23c");
+    const signal = genshinScopedSignal(context, lifecycle);
     if (signal.aborted) return;
 
     const user = context.user_id;
-    const qq = String(user);
-    const isOwner = () => context.isMaster === true && !context.isDelegated && (!context.isBotMaster || context.isBotMaster(user));
-    if (context.message_type === "group" && !identity(context.group_id)) return $t("wish-sim.commands.text_24ac01d574");
-    const group = context.message_type !== "private" && identity(context.group_id) ? String(context.group_id) : "private";
+    const scoped = genshinScope(context);
+    const isOwner = () => !scoped && identity(user) && context.isMaster === true && !context.isDelegated && (!context.isBotMaster || context.isBotMaster(user));
+    const mayManage = () => scoped ? mayManageGameSettings(context) : isOwner();
+    const managementCurrent = () => mayManage() && gameSettingsContextCurrent(context) && !signal.aborted;
+    if (!scoped && context.message_type === "group" && !identity(context.group_id)) return $t("wish-sim.commands.text_24ac01d574");
+    const conversation = scoped ? genshinSessionKey(context) : undefined;
+    if (scoped && !conversation) return $t("wish-sim.commands.text_24ac01d574");
+    const group = scoped ? "qqbot_" + createHash("sha256").update(conversation!).digest("hex")
+      : context.message_type !== "private" && identity(context.group_id) ? String(context.group_id) : "private";
     const time = now();
     try {
       if (administration) {
-        if (!isOwner()) return $t("wish-sim.commands.text_1b57ee5856");
-        if (!administration.option) return summarizeWishAdministration(await readSettings());
+        if (!managementCurrent()) return $t("wish-sim.commands.text_1b57ee5856");
+        if (!administration.option) {
+          const settings = await readSettings();
+          if (!managementCurrent()) return;
+          return summarizeWishAdministration(settings);
+        }
         if (!saveSettings) return $t("wish-sim.commands.text_2ca712d608");
         try {
           const update = await prepareWishAdministration(administration, random);
-          return summarizeWishAdministration(await saveSettings(update, () => isOwner() && !signal.aborted));
+          const settings = await saveSettings(update, managementCurrent);
+          if (!managementCurrent()) return;
+          return summarizeWishAdministration(settings);
         } catch (error) {
           if (error instanceof TypeError) return error.message;
           throw error;
         }
       }
       if (setting) {
-        if (!isOwner()) return $t("wish-sim.commands.text_1b57ee5856");
+        if (!managementCurrent()) return $t("wish-sim.commands.text_1b57ee5856");
         let settings = await readSettings();
+        if (!managementCurrent()) return;
         if (setting[1]) {
           const key = settingKeys[setting[1] as keyof typeof settingKeys];
           const raw = setting[2]?.trim() ?? "";
@@ -157,12 +175,13 @@ export function createWishCommands({
             settings = await saveSettings(previous => parseWishSettings(group === "private"
               ? { ...previous, [key]: Number(raw) }
               : { ...previous, groups: { ...previous.groups, [group]: { ...previous.groups[group], [key]: Number(raw) } } }),
-            () => isOwner() && !signal.aborted);
+            managementCurrent);
           } catch (error) {
             if (error instanceof TypeError) return error.message;
             throw error;
           }
         }
+        if (!managementCurrent()) return;
         const { pink, blue, recallSeconds } = wishAllowance(settings, group);
         const label = group === "private" ? $t("wish-sim.commands.text_844b8cc8df") : $t("wish-sim.commands.text_0d5f4509dd");
         return $t("wish-sim.commands.text_8824718571", { "label": label, "pink": pink, "value3": label, "blue": blue, "value5": label, "recallSeconds": recallSeconds });
@@ -226,7 +245,7 @@ export function createWishCommands({
             return { limitNotice: $t("wish-sim.commands.text_b499e7b583", { "summary": summary, "label": label, "maximum": maximum, "used": used }) };
           }
         }
-        balance[currency] += context.isMaster ? draw.count : -draw.count;
+        balance[currency] += isOwner() ? draw.count : -draw.count;
         const pulls = drawWish(pool, session, draw.count, random, settings);
         const pity = session[pool.kind === "role2" ? "role" : pool.kind].num5;
         if (pool.kind === "weapon") today.weaponDraws += draw.count;
@@ -263,9 +282,9 @@ export function createWishCommands({
       if (received && context.reply) {
         await context.reply(received.trimEnd());
         if (signal.aborted) return;
-        return await drawCards(result, "", recallSeconds);
+        return await drawCards(result, "", recallSeconds, signal);
       }
-      return await drawCards(result, received, recallSeconds);
+      return await drawCards(result, received, recallSeconds, signal);
     } catch {
       if (!signal.aborted) return $t("wish-sim.commands.text_dd7e936177");
     }

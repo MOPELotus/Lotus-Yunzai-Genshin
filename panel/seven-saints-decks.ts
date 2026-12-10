@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -22,7 +24,7 @@ export function matchSevenSaintsCollection(message: string) {
 }
 
 type Image = { readonly type: "image"; readonly file: Uint8Array };
-type Context = { readonly user_id?: number; readonly message_type?: string; readonly isDelegated?: boolean;
+type Context = { readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity; readonly message_type?: string; readonly isDelegated?: boolean;
   readonly privateCredentialSignal?: AbortSignal; reply(message: string | Image): unknown };
 type Client = { fetchGenshinDecks(source: ProfileRequestContext, options: { readonly signal: AbortSignal }):
   Promise<GenshinDeckList & { readonly revision: string }>;
@@ -42,8 +44,9 @@ export function createSevenSaintsDeckQuery(profiles: GenshinRoleProfiles, client
     const id = "id" in query ? query.id : undefined;
     const subject = scope ? $t("panel.seven-saints-decks.text_60a53514eb") : $t("panel.seven-saints-decks.text_6b991ef2f6");
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
-    const { user_id: user, message_type: scene } = context;
-    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || !Number.isSafeInteger(user) || user < 1) {
+    const { message_type: scene } = context;
+    const user = genshinCommandOwner(context);
+    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user) {
       return $t("panel.seven-saints-decks.text_6b1df5533c", { "subject": subject });
     }
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.seven-saints-decks.text_3dd62228d2");
@@ -51,7 +54,7 @@ export function createSevenSaintsDeckQuery(profiles: GenshinRoleProfiles, client
     const commandSuffix = profileId === 1 ? "" : $t("panel.seven-saints-decks.text_31a2142f9f", { "profileId": profileId });
     const indexCommand = `#七圣召唤查询牌组${commandSuffix}`;
     const navigation = $t("panel.seven-saints-decks.text_a511728451", { "indexCommand": indexCommand, "commandSuffix": commandSuffix, "value3": commandSuffix });
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     try {
       const { source, accountId } = await ownedGenshinRole(profiles, qq, profileId);
       const { uid, region, gameBiz } = source.role;

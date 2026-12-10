@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -44,7 +46,7 @@ export function fetchedTalentLevels(row: Json, avatar: PanelAvatar, meta: Json) 
   return result;
 }
 
-type Context = { readonly user_id?: number; readonly message_type?: string; readonly isDelegated?: boolean;
+type Context = { readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity; readonly message_type?: string; readonly isDelegated?: boolean;
   readonly privateCredentialSignal?: AbortSignal };
 type Client = { fetchGenshinTalents(source: ProfileRequestContext, options: { readonly characterIds: readonly number[]; readonly signal: AbortSignal }):
   Promise<{ readonly avatars: readonly Json[]; readonly revision: string }> };
@@ -56,13 +58,14 @@ export function createGenshinTalentRefresh(profiles: GenshinRoleProfiles, client
   const pending = new Set<string>();
   return async ({ profileId }: { readonly profileId: number }, context: Context) => {
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
-    const { user_id: user, message_type: scene } = context;
-    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || !Number.isSafeInteger(user) || user < 1) {
+    const { message_type: scene } = context;
+    const user = genshinCommandOwner(context);
+    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user) {
       return $t("panel.talent-refresh.text_a8a3cd440a");
     }
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.talent-refresh.text_3dd62228d2");
     const qq = String(user);
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     try {
       const { source, accountId } = await ownedGenshinRole(profiles, qq, profileId);
       const { uid, region, gameBiz } = source.role;

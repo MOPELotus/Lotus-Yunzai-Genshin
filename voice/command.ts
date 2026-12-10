@@ -2,6 +2,8 @@ import { createTranslator as createTextTranslator } from "../../../packages/i18n
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import type { CommandReply } from "../../../lib/commands.ts";
+import { genshinScope, genshinSessionKey } from "../scoped-context.ts";
+import { protocolConversationKey } from "../../../lib/adapters/optional-protocol.ts";
 import type { MessageEvent } from "../../../lib/messages.ts";
 import { resolveGenshinCharacter } from "../rank-statistics/stats.ts";
 import { renderVoiceList, voiceTitles } from "./card.ts";
@@ -9,7 +11,7 @@ import { createVoiceSource, type CharacterVoices, type VoiceLanguage } from "./s
 
 export const genshinVoiceFeature = $t("voice.command.text_9004d20a0d");
 export type VoiceContext = Partial<Pick<MessageEvent,
-  "sub_type" | "self_id" | "group_id" | "user_id" | "message" | "reply_id" | "lookupMediaReply" |
+  "profileOwner" | "protocolMessage" | "sub_type" | "self_id" | "group_id" | "user_id" | "message" | "reply_id" | "lookupMediaReply" |
   "groupActivitySignal" | "privateCredentialSignal" | "inlineImageByteLimit" | "isDelegated"
 >> & { readonly adapter?: string; readonly message_type?: string;
   readonly reply: (message: string | { readonly type: "record"; readonly file: Uint8Array }) => unknown;
@@ -37,11 +39,11 @@ type Action = { readonly kind: "clear" | "catalog" }
 
 function identify(original: string, context: VoiceContext): Action | undefined {
   if (context.isDelegated || (context.message_type !== "group" &&
-      (context.message_type !== "private" || context.sub_type !== "friend"))) return;
+      (context.message_type !== "private" || (context.sub_type !== "friend" && !genshinScope(context))))) return;
   const message = original.trim().replace(/^＃/u, "#");
   if (clearPattern.test(message)) return { kind: "clear" };
   if (/^#?(?:原神)?角色语音汇总$/u.test(message)) return { kind: "catalog" };
-  if (context.reply_id !== undefined) {
+  if (context.reply_id !== undefined || context.protocolMessage?.replyTo !== undefined) {
     const selected = selection(message);
     if (selected) return { kind: "quote", ...selected };
   }
@@ -62,6 +64,11 @@ function messageId(value: unknown, milky: boolean) {
 }
 
 function scope(context: VoiceContext) {
+  if (context.profileOwner !== undefined) {
+    const cap = genshinScope(context), name = genshinSessionKey(context);
+    if (!cap || !name || !context.protocolMessage || protocolConversationKey(context.protocolMessage) !== cap.conversationKey) return;
+    return { session: cap.signal, name, bot: undefined, milky: false, cap };
+  }
   const group = context.message_type === "group", milky = context.adapter === "milky";
   const session = group ? context.groupActivitySignal : context.privateCredentialSignal;
   const peer = group ? context.group_id : context.user_id, bot = context.self_id;
@@ -88,7 +95,13 @@ export function createCharacterVoiceCommands(signal: AbortSignal, {
     const action = identify(message, context);
     if (action?.kind !== "quote") return { action, receipt: undefined };
     const room = scope(context);
-    if (!room || !context.message || typeof context.message === "string" || !context.lookupMediaReply) return { action: undefined, receipt: undefined };
+    if (!room) return { action: undefined, receipt: undefined };
+    if (room.cap) {
+      const id = context.protocolMessage?.replyTo;
+      const receipt = id ? receipts.get(`${room.name}:${id}`) : undefined;
+      return receipt && !receipt.session.aborted ? { action, receipt } : { action: undefined, receipt: undefined };
+    }
+    if (!context.message || typeof context.message === "string" || !context.lookupMediaReply) return { action: undefined, receipt: undefined };
     const rawReply = context.message.filter(part => part.type === "reply");
     const id = messageId(context.reply_id, room.milky);
     if (rawReply.length !== 1 || id === undefined || messageId(rawReply[0]?.id, room.milky) !== id) {
@@ -106,7 +119,7 @@ export function createCharacterVoiceCommands(signal: AbortSignal, {
     const clip = line.clips[language];
     if (!clip) return $t("voice.command.text_82ec9e0e93", { "language": language });
     const audio = await source.audio(clip, active).catch(() => undefined);
-    if (active.aborted) return [];
+    if (active.aborted || (context.profileOwner !== undefined && !genshinScope(context))) return [];
     if (!audio) return $t("voice.command.text_788570b4aa");
     const title = `${data.name} · ${index + 1}. ${line.title} · ${language}`;
     const said = await Promise.resolve(context.reply(title + (clip.text ? "\n" + clip.text : ""))).catch(() => false);
@@ -127,13 +140,18 @@ export function createCharacterVoiceCommands(signal: AbortSignal, {
       if (live.aborted) return [];
       const active = AbortSignal.any([live, AbortSignal.timeout(12_000)]);
       if (action.kind === "clear") {
-        if (!context.user_id || !context.isBotMaster?.(context.user_id)) return $t("voice.command.text_311978537f");
+        if (!(room.cap ? room.cap.allows("game-settings") : context.user_id && context.isBotMaster?.(context.user_id))) return $t("voice.command.text_311978537f");
         for (const key of receipts.keys()) if (key.startsWith(room.name + ":")) receipts.delete(key);
         source.clear();
         return $t("voice.command.text_627bf13788");
       }
       if (action.kind === "quote" && receipt) {
         if (receipt.day !== cacheDay(now())) return $t("voice.command.text_f9fb5f9cd9");
+        if (room.cap) {
+          await room.cap.verify();
+          if (live.aborted) return [];
+          return play(receipt.data, action.index, action.language, active, context);
+        }
         const quote = await context.lookupMediaReply?.(active).catch(() => undefined);
         if (live.aborted) return [];
         if (quote?.user_id !== room.bot || quote.message.length !== 1 || quote.message[0]?.type !== "image") return;
@@ -160,8 +178,14 @@ export function createCharacterVoiceCommands(signal: AbortSignal, {
         return play(data, available[Math.floor(Math.random() * available.length)]!, $t("voice.command.text_65312c5c6c"), active, context);
       }
       const image = await render(data.name, voiceTitles(data), { signal: active, inlineImageByteLimit: context.inlineImageByteLimit }).catch(() => undefined);
-      if (live.aborted) return [];
+      if (live.aborted || (context.profileOwner !== undefined && !genshinScope(context))) return [];
       if (!image) return $t("voice.command.text_595ada5a71");
+      if (room.cap) return { type: "protocol-delivery", message: { type: "image", file: image.png }, async onDelivered(confirmed) {
+        await room.cap.verify();
+        if (live.aborted || confirmed.conversationKey !== room.cap.conversationKey || confirmed.actor !== context.protocolMessage?.actor || !confirmed.id || confirmed.id.length > 4096) return;
+        receipts.set(`${room.name}:${confirmed.id}`, { data, day: cacheDay(now()), session: room.session });
+        if (receipts.size > 256) receipts.delete(receipts.keys().next().value!);
+      } };
       return { type: "delivery", message: { type: "image", file: image.png }, onDelivered(confirmed) {
         const id = messageId(confirmed, room.milky);
         if (id === undefined || live.aborted) return;

@@ -1,3 +1,4 @@
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { groupRankPageSize, renderRankPages } from "../../../lib/rank-pages.ts";
 import type { OfficialGroupPanels } from "../../../lib/group-panel-accounts.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
@@ -19,6 +20,7 @@ import { readGenshinShowcaseServer } from "./showcase-config.ts";
 import type { PanelTheme } from "./theme.ts";
 
 export interface GroupRankContext {
+  readonly profileOwner?: ScopedBusinessIdentity;
   readonly reply?: (message: string) => unknown;
   readonly message_type?: string;
   readonly adapter?: string;

@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal, genshinSessionKey } from "./scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -29,7 +31,7 @@ interface AchievementContext {
   readonly normalizedMessage: string;
   readonly adapter?: string;
   readonly self_id?: number;
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly group_id?: number;
   readonly message_type?: string;
   readonly inlineImageByteLimit?: number;
@@ -49,6 +51,7 @@ function positiveId(value: unknown): value is number {
 }
 
 function scope(context: AchievementContext) {
+  if (context.profileOwner) return context.isDelegated ? undefined : genshinSessionKey(context);
   if (context.isDelegated || !positiveId(context.self_id) || !positiveId(context.user_id)) return;
   const place = context.message_type === "group" && positiveId(context.group_id) ? `group:${context.group_id}`
     : context.message_type === "private" ? "private" : undefined;
@@ -196,7 +199,9 @@ export function createAchievementCommand(profiles: GenshinRoleProfiles, lockFile
     }, inlineImageByteLimit);
   }
 
+  const lifecycle = signal;
   async function main(context: AchievementContext, bareOnly = false): Promise<Reply | undefined> {
+    const signal = genshinScopedSignal(context, lifecycle);
     if (signal.aborted) return;
     const key = scope(context);
     const message = context.normalizedMessage.trim();
@@ -207,7 +212,8 @@ export function createAchievementCommand(profiles: GenshinRoleProfiles, lockFile
     const request = file && canContinueImport(message) ? earlier : undefined;
     const categoryAction = parseCategory(message, bareOnly);
     if (bareOnly ? !categoryAction || index || importing : !index && !importing && !request && !categoryAction) return;
-    const qq = String(context.user_id);
+    const qq = genshinCommandOwner(context);
+    if (!qq) return $t("achievement-command.text_2c9423cddd");
     let profileId = gameCommandProfileId("gs", index?.[1] ?? importing?.[1] ?? request?.profileId);
     let data: Awaited<ReturnType<typeof catalog>> | undefined;
     let category: AchievementCategory | undefined;

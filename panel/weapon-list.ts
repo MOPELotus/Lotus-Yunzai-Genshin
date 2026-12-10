@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -28,7 +30,7 @@ export function matchWeaponList(message: string) {
 }
 
 interface MessageContext {
-  readonly user_id?: number;
+  readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity;
   readonly self_id?: number;
   readonly message_type?: string;
   readonly isDelegated?: boolean;
@@ -41,15 +43,16 @@ export function createWeaponListQuery(profiles: GenshinRoleProfiles,
   client: Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinCharacterList">,
   lifecycle: AbortSignal, render = renderWeaponList) {
   return async (command: NonNullable<ReturnType<typeof matchWeaponList>>, context: MessageContext) => {
-    const { user_id: user, self_id: self, message_type: scene, message } = context;
+    const { self_id: self, message_type: scene, message } = context;
+    const user = genshinCommandOwner(context);
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
-    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || !Number.isSafeInteger(user) || user < 1 || user === self ||
+    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || user === String(self) ||
         (Array.isArray(message) && message.some(part => part.type === "at" && String(part.qq) !== String(self)))) {
       return $t("panel.weapon-list.text_f5d16b08bf");
     }
     const { profileId, rarity } = command;
     if (profileId < 1 || profileId > MAX_PROFILE_ID) return $t("panel.weapon-list.text_3dd62228d2");
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     const qq = String(user);
     try {
       const { source, accountId } = await ownedGenshinRole(profiles, qq, profileId);

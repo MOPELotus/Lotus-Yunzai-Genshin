@@ -1,3 +1,4 @@
+import { isGenshinOwnerKey } from "./scoped-context.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -34,7 +35,6 @@ type Observation = ObservationBase & (
 type ImportResult = "ready" | "imported" | "unchanged" | "conflict" | "protected";
 
 const subject = $t("world-boss-ranking.text_14cf4e7c08");
-const qqPattern = /^[1-9]\d{0,18}$/u;
 const uidPattern = /^[1-5]\d{8}$/u;
 const maxBosses = 2048;
 
@@ -55,7 +55,7 @@ function invalid(): never {
 }
 
 function verifyIdentity({ qq, uid, region }: Identity) {
-  if (!qqPattern.test(qq) || !uidPattern.test(uid) || region !== expectedRegion(uid)) invalid();
+  if (!isGenshinOwnerKey(qq) || !uidPattern.test(uid) || region !== expectedRegion(uid)) invalid();
 }
 
 function checkedBoss(value: unknown): BossCount {
@@ -123,13 +123,18 @@ async function entries(directory: string) {
   });
 }
 
-export function createGenshinWorldBossRanking(directory: string, acquireLock: AcquireRoleArchiveLock) {
+export function createGenshinWorldBossRanking(directory: string, acquireLock: AcquireRoleArchiveLock, scopedOwner?: { readonly owner: string; readonly current: () => boolean; readonly signal?: AbortSignal }) {
+  const current = (qq?: string) => {
+    if (scopedOwner && (scopedOwner.signal?.aborted || !scopedOwner.current())) throw new DOMException("scoped-boss-revoked", "AbortError");
+    if (qq !== undefined && !(scopedOwner ? qq === scopedOwner.owner : /^[1-9]\d*$/u.test(qq))) invalid();
+  };
   const files = createRoleJsonArchive(directory, acquireLock, {
-    subject, lockSuffix: "lotus-world-boss", maxBytes: 1024 * 1024, rejectNull: true,
+    scopedOwner, subject, lockSuffix: "lotus-world-boss", maxBytes: 1024 * 1024, rejectNull: true,
   });
   return {
     async record(identity: Identity, snapshot: GenshinWorldBossSnapshot, observedAt: number, verifyProfile: () => Promise<void>): Promise<boolean> {
       const { qq, uid, region } = identity;
+      current(identity.qq);
       verifyIdentity(identity);
       if (snapshot.uid !== uid || snapshot.region !== region || !validTime(observedAt)) invalid();
       if (snapshot.status === "unavailable") return false;
@@ -143,6 +148,7 @@ export function createGenshinWorldBossRanking(directory: string, acquireLock: Ac
     },
 
     async importLegacy(identity: Identity, rows: readonly BossCount[], apply: boolean, verifyProfile: () => Promise<void>): Promise<ImportResult> {
+      current(identity.qq);
       verifyIdentity(identity);
       const { qq, uid, region } = identity;
       const bosses = summarize([{ bosses: rows }]);
@@ -167,10 +173,11 @@ export function createGenshinWorldBossRanking(directory: string, acquireLock: Ac
     },
 
     async rank(): Promise<readonly GenshinWorldBossRankingRow[]> {
+      current();
       const latest = new Map<string, Observation>();
       for (const owner of await entries(directory)) {
         const qq = owner.name;
-        if (!owner.isDirectory() || !qqPattern.test(qq)) continue;
+        if (!owner.isDirectory() || !(scopedOwner ? qq === scopedOwner.owner : /^[1-9]\d*$/u.test(qq))) continue;
         for (const file of await entries(join(directory, qq))) {
           const uid = file.name.slice(0, -5);
           if (!file.isFile() || !file.name.endsWith(".json") || !uidPattern.test(uid)) continue;
@@ -190,6 +197,7 @@ export function createGenshinWorldBossRanking(directory: string, acquireLock: Ac
           if (!previous || killCount > previous.killCount) ranked.set(name, { name, killCount, uid });
         }
       }
+      current();
       return [...ranked.values()];
     },
   };

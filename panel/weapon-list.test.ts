@@ -83,3 +83,33 @@ test("the handler reads only the official character list, renews the same profil
     expect(exchanges).toBe(1);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test("opaque profile owner queries its own weapons without QQ identity and rejects revocation or a forged capability", async () => {
+  const { issueScopedBusinessIdentity } = await import("../../../lib/scoped-business-identity.ts");
+  const directory = await mkdtemp(join(tmpdir(), "lotus-scoped-weapons-"));
+  const principal = "a".repeat(64), owner = `qqbot_${principal}`;
+  let current = true, calls = 0, revokeDuringRender = false;
+  try {
+    const document = Bun.YAML.parse(yaml()) as { user: { qq: string } };
+    document.user.qq = owner;
+    await writeFile(join(directory, `${owner}-3.yaml`), Bun.YAML.stringify(document));
+    const profiles = createProfileStore(directory, { scopedOwner: owner, current: () => current });
+    const profileOwner = issueScopedBusinessIdentity({ authRevision: "test-authorization-v1", realmKey: "b".repeat(64), conversationKey: "synthetic-private", principal, store: profiles,
+      dataRoot: directory, storageOwnerKey: owner, current: () => current, signal: new AbortController().signal });
+    const client = createHoyoClient(async () => { calls++; return Response.json({ retcode: 0,
+      data: { role: { uid, server: region }, list: [keqing, furina] } }); }, { profiles, async exchange() { return credentials; } });
+    const query = createWeaponListQuery(profileOwner.store, client, profileOwner.signal, async () => {
+      if (revokeDuringRender) current = false;
+      return { png: Buffer.from("scoped-weapons"), engine: {} as never };
+    });
+    const command = { profileId: 3, uid: undefined, rarity: undefined };
+    const result = await query(command, { message_type: "private", profileOwner });
+    expect(result).toMatchObject({ type: "image", file: Buffer.from("scoped-weapons") });
+    expect(calls).toBe(1);
+    await query(command, { message_type: "private", profileOwner: { ...profileOwner } });
+    expect(calls).toBe(1);
+    revokeDuringRender = true;
+    expect(await query(command, { message_type: "private", profileOwner })).not.toHaveProperty("file");
+    expect(profileOwner.current()).toBe(false);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

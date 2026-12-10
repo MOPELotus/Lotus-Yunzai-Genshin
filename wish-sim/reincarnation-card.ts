@@ -97,7 +97,7 @@ export async function renderWishReincarnation({
       .then(image => image ?? resources.picture(...dir, "card.webp")) : resources.picture(...dir, "card.webp"))
       .then(image => image ?? resources.picture("common", "bg", "bg-gs.webp")),
     resources.picture(...dir, "splash.webp").then(image => image ?? resources.picture(...dir, "gacha.webp")),
-    avatarBytes(qq, { signal }).then(bytes => bytes ? loadImage(Buffer.from(bytes)) : undefined).catch(() => undefined),
+    /^[1-9]\d*$/u.test(qq) ? avatarBytes(qq, { signal }).then(bytes => bytes ? loadImage(Buffer.from(bytes)) : undefined).catch(() => undefined) : undefined,
     font("NZBZ.ttf").then(heading => heading ?? font("HYWH-65W.ttf")),
     font("SHCN-Bold.otf"),
     font("tttgbnumber.ttf"),
@@ -119,7 +119,7 @@ export async function renderWishReincarnation({
     const headingFont = heading ?? fontFallback;
     drawAvatar(ctx, avatar, nickname, headingFont, color);
     text(ctx, nickname, 290, 97, 65, headingFont, color, 465, "left", true);
-    text(ctx, qq, 290, 150, 48, headingFont, color, 465, "left", true);
+    if (/^[1-9]\d*$/u.test(qq)) text(ctx, qq, 290, 150, 48, headingFont, color, 465, "left", true);
 
     const ribbon = ctx.createLinearGradient(88, 0, 738, 0);
     ribbon.addColorStop(0, "#fff0");

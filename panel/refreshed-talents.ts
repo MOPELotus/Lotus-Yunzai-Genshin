@@ -3,6 +3,7 @@ import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { join } from "node:path";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
+type ScopedArchiveOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 import { avatarId, object, talentKeys, text, whole, type PanelAvatar, type PanelSnapshot } from "./model.ts";
 
 type Levels = NonNullable<PanelAvatar["refreshedTalent"]>;
@@ -40,9 +41,9 @@ function readDocument(raw: unknown, uid: string, accountId: string): Entries {
   return result;
 }
 
-export function createRefreshedTalentArchive(directory: string, lockFile: AcquireRoleArchiveLock) {
+export function createRefreshedTalentArchive(directory: string, lockFile: AcquireRoleArchiveLock, scopedOwner?: ScopedArchiveOwner) {
   const archive = createRoleJsonArchive(join(directory, "talents"), lockFile, {
-    subject: $t("panel.refreshed-talents.text_5ec9e134fe"), lockSuffix: "talents", maxBytes: 128 * 1024, rejectNull: true,
+    scopedOwner, subject: $t("panel.refreshed-talents.text_5ec9e134fe"), lockSuffix: "talents", maxBytes: 128 * 1024, rejectNull: true,
   });
   return {
     async apply(qq: string, accountId: string, snapshot: PanelSnapshot, discardedAt = 0): Promise<PanelSnapshot> {

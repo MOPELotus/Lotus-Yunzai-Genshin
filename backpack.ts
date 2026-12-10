@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "./scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -61,11 +63,14 @@ export function createGenshinBackpackQuery(
   client: Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinBackpack">,
   signal: AbortSignal,
 ) {
-  return async (profileId: number, context: { readonly user_id?: number; reply(message: BackpackReply): unknown }) => {
-    if (signal.aborted) return;
+  const lifecycle = signal;
+  return async (profileId: number, context: { readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity; reply(message: BackpackReply): unknown }) => {
+    const signal = genshinScopedSignal(context, lifecycle);
+    const active = signal;
+    if (active.aborted) return;
     if (profileId > MAX_PROFILE_ID) return $t("backpack.text_3dd62228d2");
-    const { user_id } = context;
-    if (!user_id || !Number.isSafeInteger(user_id) || user_id < 1) return $t("backpack.text_9d7ecb16f7");
+    const user_id = genshinCommandOwner(context);
+    if (!user_id) return $t("backpack.text_9d7ecb16f7");
     const qq = String(user_id);
     const changed = $t("backpack.text_5982fc0b5b");
     try {

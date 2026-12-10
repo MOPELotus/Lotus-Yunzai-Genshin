@@ -1,6 +1,8 @@
+import { genshinCommandOwner, genshinScope, genshinScopedSignal, type GenshinScopedContext } from "../scoped-context.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
+import type { WishScopedOwner } from "./store.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
@@ -17,7 +19,7 @@ const minute = 60_000;
 export const wishReincarnationFeature = $t("wish-sim.reincarnation.text_08fee9eedf");
 export const matchesWishReincarnation = (message: string) => /^#*(?:原神)?转生$/u.test(message);
 
-interface ReincarnationContext {
+interface ReincarnationContext extends GenshinScopedContext {
   readonly user_id?: number;
   readonly sender?: Readonly<Record<string, unknown>>;
   readonly isMaster?: boolean;
@@ -41,13 +43,14 @@ async function readIdentities(legacyDirectory: string | undefined) {
 }
 
 export function createWishReincarnation({
-  lockFile, signal, stateDirectory = Bun.env.LOTUS_GENSHIN_WISH_STATE_DIR?.trim() || defaultArchive,
+  lockFile, signal: lifecycle, stateDirectory = Bun.env.LOTUS_GENSHIN_WISH_STATE_DIR?.trim() || defaultArchive,
   legacyDirectory = wishLegacyDirectory(), now = Date.now, random = Math.random, render = renderWishReincarnation,
-  readSettings = () => readLegacyWishSettings(undefined, undefined, legacyDirectory),
+  readSettings = () => readLegacyWishSettings(undefined, undefined, legacyDirectory), scopedOwner,
 }: {
   readonly lockFile: AcquireRoleArchiveLock;
   readonly signal: AbortSignal;
   readonly stateDirectory?: string;
+  readonly scopedOwner?: WishScopedOwner;
   readonly legacyDirectory?: string;
   readonly readSettings?: () => Promise<{ readonly reincarnationMinutes: number }>;
   readonly now?: () => number;
@@ -55,23 +58,25 @@ export function createWishReincarnation({
   readonly render?: typeof renderWishReincarnation;
 }) {
   const archive = createRoleJsonArchive(join(stateDirectory, "reincarnation"), lockFile, {
-    subject: $t("wish-sim.reincarnation.text_0a85bacf89"), lockSuffix: "reincarnation", maxBytes: 1024, rejectNull: true,
+    scopedOwner, subject: $t("wish-sim.reincarnation.text_0a85bacf89"), lockSuffix: "reincarnation", maxBytes: 1024, rejectNull: true,
   });
 
   return async (context: ReincarnationContext) => {
+    const qq = genshinCommandOwner(context);
+    if (!qq) return $t("wish-sim.reincarnation.text_5be4a2baf9");
     const user = context.user_id;
-    if (typeof user !== "number" || !Number.isSafeInteger(user) || user <= 0) return $t("wish-sim.reincarnation.text_5be4a2baf9");
-    const qq = String(user);
+    const scope = genshinScope(context);
+    const signal = genshinScopedSignal(context, lifecycle);
     const nickname = text(context.sender?.nickname, 40) || text(context.sender?.card, 40) || $t("wish-sim.reincarnation.text_4bf6868aa0");
     try {
       signal.throwIfAborted();
       const [{ reincarnationMinutes: minutes }, identities, colors] = await Promise.all([
-        readSettings(), readIdentities(legacyDirectory),
-        legacyDirectory && readOptionalWishYaml(join(legacyDirectory, "resources", "yaml", "color.yaml")),
+        readSettings(), readIdentities(scope ? undefined : legacyDirectory),
+        !scope && legacyDirectory && readOptionalWishYaml(join(legacyDirectory, "resources", "yaml", "color.yaml")),
       ]);
       if (!identities.length) return $t("wish-sim.reincarnation.text_018cc61257");
       const time = now();
-      const owner = context.isMaster === true && !context.isDelegated && (!context.isBotMaster || context.isBotMaster(user));
+      const owner = !scope && typeof user === "number" && context.isMaster === true && !context.isDelegated && (!context.isBotMaster || context.isBotMaster(user));
       const blocked = await archive.update<number | undefined>({ qq, uid: "1" }, async () => signal.throwIfAborted(), raw => {
         const until = record(raw)?.until;
         if (raw !== null && (typeof until !== "number" || !Number.isSafeInteger(until) || until < 0)) {
@@ -85,7 +90,8 @@ export function createWishReincarnation({
       const role = identities[Math.floor(random() * identities.length)]!;
       try {
         const card = await render({ ...role, qq, nickname, colors: colors || undefined, signal,
-          legacyFontDirectory: legacyDirectory ? join(legacyDirectory, "..", "..", "resources", "font") : undefined,
+          legacyFontDirectory: !scope && legacyDirectory ? join(legacyDirectory, "..", "..", "resources", "font") : undefined,
+          ...(scope ? { avatarBytes: async () => undefined } : {}),
           inlineImageByteLimit: context.inlineImageByteLimit });
         if (!signal.aborted) return { type: "image", file: card.png } as const;
       } catch {

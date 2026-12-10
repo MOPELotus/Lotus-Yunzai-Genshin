@@ -1,3 +1,5 @@
+import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
+import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -20,7 +22,7 @@ const help = [
 ].join("\n");
 const localUnavailable = $t("panel.team-damage.text_ea7263a1a5");
 type Image = { readonly type: "image"; readonly file: Uint8Array };
-type Context = { readonly user_id?: number; readonly message_type?: string; readonly isDelegated?: boolean;
+type Context = { readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity; readonly message_type?: string; readonly isDelegated?: boolean;
   readonly privateCredentialSignal?: AbortSignal; readonly inlineImageByteLimit?: number;
   reply(message: string | Image, quote?: boolean, options?: ReplyOptions): unknown };
 
@@ -41,8 +43,9 @@ export function createTeamDamageQuery(profiles: GenshinRoleProfiles, archive: Pi
     if (/^\s*[#＃](?:原神)?队伍伤害(?:帮助|用法)\s*$/u.test(message)) {
       return localOnly ? `${help}\n${localUnavailable}` : help;
     }
-    const { user_id: user, message_type: scene } = context;
-    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user || !Number.isSafeInteger(user) || user < 1) {
+    const { message_type: scene } = context;
+    const user = genshinCommandOwner(context);
+    if (context.isDelegated || (scene !== "private" && scene !== "group") || !user) {
       return $t("panel.team-damage.text_e0d94f5b1f");
     }
     let command;
@@ -52,7 +55,7 @@ export function createTeamDamageQuery(profiles: GenshinRoleProfiles, archive: Pi
     if (localOnly) return localUnavailable;
     const { profileId } = command;
     const qq = String(user);
-    const signal = context.privateCredentialSignal ? AbortSignal.any([lifecycle, context.privateCredentialSignal]) : lifecycle;
+    const signal = genshinScopedSignal(context, lifecycle);
     const requestedUid = command.uid;
     const resolveRole = () => requestedUid ? readOwnedGenshinUid(profiles, qq, profileId, requestedUid) :
       ownedGenshinRole(profiles, qq, profileId);
