@@ -1,3 +1,4 @@
+import { createScopedStygianBusiness, matchScopedStygianConsentCommand } from "./panel/scoped-stygian.ts";
 import { ownedPanelAuthorization } from "../../lib/owned-panel-authorization.ts";
 import { matchPanelSignatureCommand } from "../../lib/panel-signature.ts";
 import { join } from "node:path";
@@ -195,10 +196,11 @@ interface GachaContext extends GroupRankContext {
     { readonly type: "record"; readonly file: Uint8Array }): unknown;
 }
 
-export function createModule({ signal: lifecycle, lockFile, runtimeVersion, roleQFace = true, panelCacheRuntime, hoyoTransport, profileScope, groupProfiles }: {
+export function createModule({ signal: lifecycle, lockFile, runtimeVersion, roleQFace = true, panelCacheRuntime, hoyoTransport, profileScope, groupProfiles, groupBusinessDirectory }: {
   signal: AbortSignal;
   profileScope?: GameCommandIdentity;
   groupProfiles?: QqBotGroupProfileProvider;
+  groupBusinessDirectory?: string;
   lockFile: Parameters<typeof createGenshinGachaHistoryStore>[1];
   runtimeVersion?: { readonly version?: string; readonly revision?: string };
   roleQFace?: boolean;
@@ -227,7 +229,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const monthlyArchive = createGenshinMonthlyArchive(privatePath(Bun.env.LOTUS_GENSHIN_MONTHLY_DIR?.trim() || monthlyDirectory, "monthly"),
     profileScope ? "" : Bun.env.LOTUS_GENSHIN_LEGACY_MONTHLY_DIR?.trim() || legacyMonthlyDirectory, lockFile, profileScope);
   const monthly = createGenshinMonthlyQuery(profiles, client, signal, { archive: monthlyArchive });
-  const monthlyTask = createGenshinMonthlyTask(profiles, client, monthlyArchive, signal);
+  const monthlyTask = createGenshinMonthlyTask(profiles, client, monthlyArchive, signal, { profileScope });
   const monthlyStatistics = createGenshinStatisticsQuery(profiles, client, monthlyArchive, signal);
   const sevenSaintsDecks = createSevenSaintsDeckQuery(profiles, client, signal);
   const panelArchive = createGenshinPanelArchive(lockFile, privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", scopedOwner: profileScope } : undefined);
@@ -248,7 +250,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const stygianConsentStore = createStygianConsentStore(privatePath(stygianConsentDirectory, "stygian-consent"), lockFile);
   const stygianConsent = createStygianConsentCommand(profiles, stygianConsentStore, signal);
   const stygianScores = createStygianPersonalScoreStore(privatePath(stygianPersonalScoreDirectory, "stygian-scores"), lockFile);
-  const recordStygianScore = createPersonalStygianScoreRecorder(stygianConsentStore, stygianScores);
+  const scopedStygian = profileScope && groupProfiles ? createScopedStygianBusiness({ profileScope, groupProfiles, profiles, lockFile, signal, privateDirectory: privatePath("", "stygian"), sharedDirectory: groupBusinessDirectory }) : undefined;
+  const recordStygianScore = profileScope ? scopedStygian?.recordPersonalScore : createPersonalStygianScoreRecorder(stygianConsentStore, stygianScores);
   const personalHardChallenge = createPersonalHardChallengeQuery(profiles, client, signal, undefined, recordStygianScore);
   const stygianGroupRank = createStygianGroupRank(profiles, stygianConsentStore, signal, { readPersonal: stygianScores.read });
   const tarotCards = createGenshinTarotCards(privatePath(tarotCardsDirectory, "tarot-cards"), profiles, client, lockFile, signal, { profileScope, groupProfiles });
@@ -479,7 +482,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
       if (matchesWishReincarnation(message)) return [wishReincarnationFeature];
       if (matchGenshinAbyssTeam(message)) return [$t("index.text_c1b39973d7")];
       if (matchPersonalHardChallenge(message)) return [$t("index.text_6d42fb06e0"), $t("index.text_30fc38b132")];
-      if (matchStygianConsentCommand(message) || matchStygianGroupRank(message)) return [$t("index.text_e3d88c81d1")];
+      if ((profileScope && matchScopedStygianConsentCommand(message)) || matchStygianConsentCommand(message) || matchStygianGroupRank(message)) return [$t("index.text_e3d88c81d1")];
       if (matchGenshinCommission(message) !== undefined) return [$t("index.text_43c6d3f2af")];
       const personal = matchPersonalRecord(message);
       if (personal) return [personal.type === "exploration" ? $t("index.text_3011c4b449") : $t("index.text_30fc38b132")];
@@ -550,11 +553,14 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
           await resolveGenshinCharacter(publicPanel.characterName))) return showcase(publicPanel, context);
       const hardChallenge = matchPersonalHardChallenge(context.normalizedMessage);
       if (hardChallenge) return personalHardChallenge(hardChallenge, context);
+      const scopedStygianCommand = profileScope && matchScopedStygianConsentCommand(context.normalizedMessage);
+      if (scopedStygianCommand) return scopedStygian ? scopedStygian.consent(scopedStygianCommand, context) : "当前会话暂时无法核对群成员，幽境群榜授权不可用。";
       const stygianCommand = matchStygianConsentCommand(context.normalizedMessage);
-      if (stygianCommand) return stygianConsent(stygianCommand, context);
+      if (stygianCommand) return profileScope ? "QQBot 幽境群榜请在当前会话使用授权、确认或撤回命令，无需填写 QQ 群号。" : stygianConsent(stygianCommand, context);
       const stygianRank = matchStygianGroupRank(context.normalizedMessage);
       if (stygianRank) {
-        const result = await stygianGroupRank(stygianRank.version, context);
+        const result = profileScope ? await scopedStygian?.groupRank(stygianRank.version, context) : await stygianGroupRank(stygianRank.version, context);
+        if (profileScope && !scopedStygian) return "当前会话暂时无法核对群成员，幽境群榜不可用。";
         if (!result) return [];
         if ("message" in result) return result.message;
         try {
@@ -563,7 +569,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
             { signal: result.signal, inlineImageByteLimit: context.inlineImageByteLimit });
           if (result.signal.aborted) return [];
           if (!isDeepStrictEqual(await result.verify(), result.board)) return $t("index.text_b535cf0a5f");
-          return { type: "image", file: png.png } as const;
+          const image = { type: "image", file: png.png } as const;
+          return "summary" in result && typeof result.summary === "string" ? [result.summary, image] : image;
         } catch {
           return result.signal.aborted ? [] : $t("index.text_7fe090591d");
         }
