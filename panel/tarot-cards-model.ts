@@ -20,9 +20,9 @@ export interface TarotTradeCard {
   readonly icon?: string;
 }
 
-export interface TarotMatch {
+export interface TarotMatch<Owner extends number | string = number> {
   readonly uid: string;
-  readonly qq: number;
+  readonly qq: Owner;
   readonly name: string;
   readonly takes: readonly TarotTradeCard[];
   readonly gives: readonly TarotTradeCard[];
@@ -75,8 +75,8 @@ export function tradeCards(album: TarotCollection) {
   return { needs, extras };
 }
 
-export function matchTarotTrade(own: ReturnType<typeof tradeCards>, peer: TarotCollection,
-  identity: Pick<TarotMatch, "uid" | "qq" | "name">, offeredName?: string, ownAlbum?: TarotCollection): TarotMatch | undefined {
+export function matchTarotTrade<Owner extends number | string>(own: ReturnType<typeof tradeCards>, peer: TarotCollection,
+  identity: Pick<TarotMatch<Owner>, "uid" | "qq" | "name">, offeredName?: string, ownAlbum?: TarotCollection): TarotMatch<Owner> | undefined {
   const other = tradeCards(peer);
   const takes = other.extras.filter(({ name }) => own.needs.has(name));
   const gives = offeredName ? [...other.needs].filter(name => name.includes(offeredName)).map(name => ({

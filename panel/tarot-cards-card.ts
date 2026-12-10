@@ -9,7 +9,7 @@ import type { TarotCollection, TarotMatch, TarotTradeCard } from "./tarot-cards-
 import { readPanelTheme, type Picture } from "./theme.ts";
 
 export type TarotCardPage = { readonly uid: string } & ({ readonly album: TarotCollection } |
-  { readonly group: number; readonly matches: readonly TarotMatch[]; readonly scan?: { readonly total: number; readonly scanned: number; readonly failed: number } });
+  { readonly group: number | string; readonly matches: readonly TarotMatch<number | string>[]; readonly scan?: { readonly total: number; readonly scanned: number; readonly failed: number } });
 
 type Drawing = Parameters<Parameters<typeof renderGenshinCardForChat>[2]>[0];
 type Writer = ReturnType<typeof typeset>["write"];
@@ -52,12 +52,12 @@ function drawCollection(ctx: Drawing, text: Writer, collection: TarotCollection,
   }
 }
 
-function drawExchange(ctx: Drawing, text: Writer, page: { readonly group: number; readonly matches: readonly TarotMatch[]; readonly scan?: { readonly total: number; readonly scanned: number; readonly failed: number } },
+function drawExchange(ctx: Drawing, text: Writer, page: { readonly group: number | string; readonly matches: readonly TarotMatch<number | string>[]; readonly scan?: { readonly total: number; readonly scanned: number; readonly failed: number } },
   images: ReadonlyMap<string, Picture>) {
   fill(ctx, "#05090fb8", [20, 105, 930, 52]);
   fill(ctx, `${gold}77`, [20, 105, 930, 1]);
   text($t("panel.tarot-cards-card.text_267b66ab26", { "length": page.matches.length }), 36, 140, 27, { bold: true });
-  text($t("panel.tarot-cards-card.text_a3bd4ebf84", { "group": page.group }), 932, 138, 18, { align: "right", color: muted });
+  text(typeof page.group === "string" ? page.group : $t("panel.tarot-cards-card.text_a3bd4ebf84", { "group": page.group }), 932, 138, 18, { align: "right", color: muted });
   let top = 175;
   for (const [index, row] of page.matches.entries()) {
     fill(ctx, "#080d16e0", [20, top, 930, 78]);
@@ -66,7 +66,7 @@ function drawExchange(ctx: Drawing, text: Writer, page: { readonly group: number
     fill(ctx, "#171b27", [39, top + 15, 46, 46]);
     text(index + 1, 62, top + 47, 25, { color: gold, align: "center", title: true });
     text(row.name, 102, top + 35, 28, { maxWidth: 570, bold: true });
-    text(`QQ ${row.qq}  │  UID ${row.uid}`, 102, top + 58, 17, { color: muted });
+    text(typeof row.qq === "number" ? `QQ ${row.qq}  │  UID ${row.uid}` : `UID ${row.uid}`, 102, top + 58, 17, { color: muted });
     text($t("panel.tarot-cards-card.text_43b1fb842a", { "score": row.score }), 928, top + 45, 21, { align: "right", color: gold });
     top += 78;
     const lane = (cards: readonly TarotTradeCard[], heading: string, label: string, accent: string) => {

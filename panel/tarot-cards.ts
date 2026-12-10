@@ -1,3 +1,5 @@
+import { createScopedGenshinTarotCards } from "./scoped-tarot-cards.ts";
+import type { QqBotGroupProfileProvider } from "../../../lib/adapters/qqbot-group-profiles.ts";
 import { genshinCommandOwner, genshinScopedSignal } from "../scoped-context.ts";
 import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
@@ -19,7 +21,7 @@ const lifetime = 30 * 24 * 60 * 60 * 1000;
 const maximumMembers = 10_000;
 const exchangeHelp = $t("panel.tarot-cards.text_f6d602261a");
 
-interface TarotCommand {
+export interface TarotCommand {
   readonly exchange: boolean;
   readonly profileId: number;
   readonly uid?: string;
@@ -41,9 +43,9 @@ export function matchGenshinTarotCards(message: string): TarotCommand | undefine
   return { cardName: undefined, exchange: /^(?:交换|互换|换牌)$/u.test(match[1] ?? ""), profileId: gameCommandProfileId("gs", match[2] ?? match[4]), uid: match[3] };
 }
 
-type TarotProfiles = GenshinRoleProfiles & Pick<ReturnType<typeof createProfileStore>, "loginIdentity" | "listCheckinProfiles">;
-type TarotClient = Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinTarotCollection">;
-interface TarotContext extends GroupRankContext {
+export type TarotProfiles = GenshinRoleProfiles & Pick<ReturnType<typeof createProfileStore>, "loginIdentity" | "listCheckinProfiles">;
+export type TarotClient = Pick<ReturnType<typeof createProfileHoyoClient>, "fetchGenshinTarotCollection"> & Partial<Pick<ReturnType<typeof createProfileHoyoClient>, "fetchPublicGenshinTarotCollection">>;
+export interface TarotContext extends GroupRankContext {
   readonly sender?: Readonly<Record<string, unknown>>;
   readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
   readonly privateCredentialSignal?: AbortSignal;
@@ -95,7 +97,8 @@ function cachedCollection(input: unknown, scope: GroupScope, qq: number, time: n
 }
 
 export function createGenshinTarotCards(directory: string, profiles: TarotProfiles, client: TarotClient,
-  lockFile: AcquireRoleArchiveLock, lifecycle: AbortSignal, { now = Date.now, render = renderTarotCards, scanTimeoutMs = 45_000, peerTimeoutMs = 12_000, maxPeerRequests = 200 } = {}) {
+  lockFile: AcquireRoleArchiveLock, lifecycle: AbortSignal, { now = Date.now, render = renderTarotCards, scanTimeoutMs = 45_000, peerTimeoutMs = 12_000, maxPeerRequests = 200, profileScope, groupProfiles }: { now?: () => number; render?: typeof renderTarotCards; scanTimeoutMs?: number; peerTimeoutMs?: number; maxPeerRequests?: number; profileScope?: ScopedBusinessIdentity; groupProfiles?: QqBotGroupProfileProvider } = {}) {
+  const scopedQuery = profileScope ? createScopedGenshinTarotCards(profileScope,profiles,client,groupProfiles,lifecycle,{render,scanTimeoutMs,peerTimeoutMs,maxPeerRequests}) : undefined;
   const refreshPeers = createGroupRankRefresh(3);
   const archiveDirectory = (scope: GroupScope) => join(directory, scope.adapter, String(scope.bot));
   const archive = (scope: GroupScope) => createRoleJsonArchive(archiveDirectory(scope), lockFile, {
@@ -113,6 +116,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
   }
 
   return async (command: NonNullable<ReturnType<typeof matchGenshinTarotCards>>, context: TarotContext) => {
+    if (profileScope || context.profileOwner !== undefined) return scopedQuery?.(command,context);
     const { self_id: bot, message, privateCredentialSignal: privateSession, groupActivitySignal: groupSession } = context;
     const user = genshinCommandOwner(context);
     if (lifecycle.aborted || privateSession?.aborted || groupSession?.aborted) return;
@@ -268,7 +272,7 @@ export function createGenshinTarotCards(directory: string, profiles: TarotProfil
       await verify();
       if ("matches" in page && scope) {
         const latest = await groupMembers(scope, context);
-        if (!latest || (await Promise.all(page.matches.map(({ qq }) => latest.has(qq) && stillPeer(qq, peers.get(qq)!)))).includes(false)) {
+        if (!latest || (await Promise.all(page.matches.map(({ qq }) => typeof qq === "number" && latest.has(qq) && stillPeer(qq, peers.get(qq)!)))).includes(false)) {
           return $t("panel.tarot-cards.text_ae66ad6359");
         }
       }

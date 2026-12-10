@@ -1,3 +1,7 @@
+import type { QqBotGroupProfileProvider } from "../../../lib/adapters/qqbot-group-profiles.ts";
+import type { ProtocolIncomingMessage } from "../../../lib/adapters/optional-protocol.ts";
+import { matchesScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
+import { createScopedGenshinGroupRank, type ScopedGenshinRankOptions } from "./scoped-group-rank.ts";
 import type { ScopedBusinessIdentity } from "../../../lib/scoped-business-identity.ts";
 import { groupRankPageSize, renderRankPages } from "../../../lib/rank-pages.ts";
 import type { OfficialGroupPanels } from "../../../lib/group-panel-accounts.ts";
@@ -21,6 +25,7 @@ import type { PanelTheme } from "./theme.ts";
 
 export interface GroupRankContext {
   readonly profileOwner?: ScopedBusinessIdentity;
+  readonly protocolMessage?: ProtocolIncomingMessage;
   readonly reply?: (message: string) => unknown;
   readonly message_type?: string;
   readonly adapter?: string;
@@ -125,18 +130,27 @@ const aggregateTitles: Readonly<Record<RankMode, string>> = {
   damage: "#最强排行", artifacts: "#最高分排行", crit: "#双爆排行", valid: "#词条排行",
 };
 
+export function matchScopedGenshinRankSettings(message: string) {
+  const group = /^#(?:原神)?(开启|关闭)群(?:内)?(?:角色)?(?:面板)?(?:排名|排行)$/u.exec(message);
+  if (group) return { kind: "group" as const, enabled: group[1] === "开启" };
+  const visible = /^#(?:原神)?(显示|展示|隐藏|取消显示)(?:群(?:内)?)?(?:角色)?(?:面板)?(?:排名|排行)$/u.exec(message);
+  if (visible) return { kind: "visibility" as const, enabled: visible[1] === "显示" || visible[1] === "展示" };
+}
+
 export function createGroupPanelRank(directory: string, profiles: RankProfiles, lockFile: AcquireRoleArchiveLock, signal: AbortSignal, {
   groups = Bun.env.LOTUS_GENSHIN_PANEL_RANK_GROUPS ?? "", render = renderGroupPanelRank,
   readEnabled = readGroupPanelRankEnabled, readLimit = readGroupPanelRankLimit,
   discardedAt, refresh = createGroupRankRefresh(), readShowcase = createGenshinGroupShowcaseReader(),
   readSelector = readGenshinShowcaseServer, renderStrongest = renderLeader,
-  readEnemyLevel = async () => genshinDamageEnemyLevel, official,
-}: { readonly official?: OfficialGroupPanels<PanelSnapshot, PanelTheme>; readonly groups?: string; readonly render?: Renderer; readonly discardedAt?: (qq: string, uid: string) => Promise<number>;
+  readEnemyLevel = async () => genshinDamageEnemyLevel, official, profileScope, groupProfiles, scopedOptions,
+}: { readonly profileScope?: ScopedBusinessIdentity; readonly groupProfiles?: QqBotGroupProfileProvider; readonly scopedOptions?: ScopedGenshinRankOptions; readonly official?: OfficialGroupPanels<PanelSnapshot, PanelTheme>; readonly groups?: string; readonly render?: Renderer; readonly discardedAt?: (qq: string, uid: string) => Promise<number>;
   readonly readEnabled?: typeof readGroupPanelRankEnabled;
   readonly readLimit?: typeof readGroupPanelRankLimit;
   readonly refresh?: ReturnType<typeof createGroupRankRefresh>; readonly readShowcase?: ReturnType<typeof createGenshinGroupShowcaseReader>;
   readonly readSelector?: typeof readGenshinShowcaseServer; readonly renderStrongest?: StrongestRenderer;
   readonly readEnemyLevel?: (qq: string) => Promise<number> } = {}) {
+  const scopedQuery = profileScope && groupProfiles ? createScopedGenshinGroupRank(profileScope, groupProfiles, signal, { ...scopedOptions, render: scopedOptions?.render ?? render, renderStrongest: scopedOptions?.renderStrongest ?? ((snapshot, avatar, theme, active, limit) => renderStrongest(snapshot, avatar, theme, { signal: active, inlineImageByteLimit: limit }, genshinDamageEnemyLevel)) }) : undefined;
+  const validScoped = (context: GroupRankContext) => !!profileScope && context.profileOwner === profileScope && !!context.protocolMessage && matchesScopedBusinessIdentity(profileScope, context.protocolMessage) && context.message_type === "group" && !context.isDelegated && !!groupProfiles && groupProfiles.conversationKey === profileScope.conversationKey && groupProfiles.current();
   const enabled = new Set(groups.split(/[\s,]+/u).filter(group => /^[1-9]\d*$/u.test(group)));
   const folder = (scope: Scope) => join(directory, scope.adapter, String(scope.bot));
   const archive = (scope: Scope) => createRoleJsonArchive(folder(scope), lockFile, {
@@ -212,7 +226,23 @@ export function createGroupPanelRank(directory: string, profiles: RankProfiles, 
   }
 
   return {
+    async settings(message: string, context: GroupRankContext) {
+      if (context.profileOwner === undefined) return;
+      const command = matchScopedGenshinRankSettings(message);
+      if (!command || !validScoped(context) || signal.aborted) return;
+      await profileScope!.verify(); await groupProfiles!.verify();
+      if (command.kind === "group") {
+        if (!profileScope!.allows("game-settings")) return "需要原神群业务设置权限。";
+        const saved = await groupProfiles!.setGroupEnabled("gs", command.enabled, "panel-rank");
+        await profileScope!.verify(); await groupProfiles!.verify();
+        return saved ? `当前会话的原神群排行已${command.enabled ? "开启" : "关闭"}。` : "原神群排行开关保存失败。";
+      }
+      const saved = await groupProfiles!.setVisibility("gs", command.enabled);
+      await profileScope!.verify(); await groupProfiles!.verify();
+      return saved ? `本账号已${command.enabled ? "加入" : "从"}当前会话的原神群业务${command.enabled ? "。" : "隐藏。"}` : "原神群业务可见性保存失败。";
+    },
     async listMarkers(context: GroupRankContext, profileId: number, selectedRole: Role, characterIds: readonly number[]) {
+      if (context.profileOwner !== undefined) return;
       const scope = scopeOf(context), role = publicRole(selectedRole);
       if (!scope || !role || !isRankProfile(profileId) || signal.aborted || !await isEnabled(scope)) return;
       const owner = { qq: scope.qq, profileId, role };
@@ -259,15 +289,18 @@ export function createGroupPanelRank(directory: string, profiles: RankProfiles, 
       return { markers, participating, validate };
     },
     async allows(context: GroupRankContext) {
+      if (context.profileOwner !== undefined) return validScoped(context) && !signal.aborted && await groupProfiles!.groupEnabled("gs", "panel-rank");
       const scope = scopeOf(context);
       return !!scope && context.listCurrentGroupMembers !== undefined && !signal.aborted && !context.groupActivitySignal?.aborted &&
         await isEnabled(scope) && !signal.aborted && !context.groupActivitySignal?.aborted;
     },
-    register(context: GroupRankContext, profileId: number, role: Role, observedAt: number, verify: () => Promise<void>) {
+    async register(context: GroupRankContext, profileId: number, role: Role, observedAt: number, verify: () => Promise<void>) {
+      if (context.profileOwner !== undefined) return;
       return record(context, profileId, role, observedAt, verify);
     },
     async observe(context: GroupRankContext, profileId: number, selectedRole: Role, avatar: PanelAvatar, theme: PanelTheme,
       observedAt: number, verifyProfile: () => Promise<void>) {
+      if (context.profileOwner !== undefined) return;
       await record(context, profileId, selectedRole, observedAt, verifyProfile, async () =>
         ({ id: avatar.id, ranked: await projectRankAvatar(avatar, theme) }));
     },
@@ -275,6 +308,7 @@ export function createGroupPanelRank(directory: string, profiles: RankProfiles, 
       if (signal.aborted) return;
       const intent = typeof rank === "string" ? await resolveGroupPanelRank(rank) : rank;
       if (!intent || signal.aborted) return;
+      if (context.profileOwner !== undefined) return validScoped(context) && scopedQuery ? scopedQuery(intent, loadTheme, context) : undefined;
       const scope = scopeOf(context);
       if (!scope) return $t("panel.group-rank.text_a0db884d7d");
       if (!await isEnabled(scope)) return $t("panel.group-rank.text_4fedf3a6ad");

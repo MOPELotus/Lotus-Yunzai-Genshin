@@ -1,3 +1,9 @@
+import { ownedPanelAuthorization } from "../../lib/owned-panel-authorization.ts";
+import { matchPanelSignatureCommand } from "../../lib/panel-signature.ts";
+import { join } from "node:path";
+import type { QqBotGroupProfileProvider } from "../../lib/adapters/qqbot-group-profiles.ts";
+import { createGameProfileDefaults } from "../../lib/game-profile-defaults.ts";
+import { createScopedGenshinOfficialReader } from "./panel/scoped-group-official.ts";
 import { genshinCommandOwner, genshinScope, genshinPrivatePath } from "./scoped-context.ts";
 import { isScopedBusinessIdentity, type GameCommandIdentity, type ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
 import { createAchievementProgressStore } from "./achievement-progress.ts";
@@ -29,7 +35,7 @@ import { createGenshinStatisticsQuery, matchGenshinStatistics } from "./monthly-
 import { createGenshinMonthlyQuery, matchGenshinMonthly } from "./monthly-command.ts";
 import { createDamageSettingsCommand, matchDamageSettingsCommand } from "./panel/lolomi/settings-command.ts";
 import { matchPanelPreset } from "./panel/lolomi/presets.ts";
-import { createGenshinPanelExport, matchGenshinPanelExport } from "./panel/panel-file.ts";
+import { createGenshinPanelExport, createGenshinSignedPanelExport, matchGenshinPanelExport } from "./panel/panel-file.ts";
 import { createPanelImageCommands, panelImageCommand } from "./panel/image-commands.ts";
 import { createAchievementCommand } from "./achievement-command.ts";
 import { matchGenshinCommission } from "./commission-command.ts";
@@ -52,12 +58,12 @@ import { readGroupPanelRankLimit } from "../../lib/group-panel-rank-settings.ts"
 import { isDeepStrictEqual } from "node:util";
 import { createGenshinTarotCards, matchGenshinTarotCards } from "./panel/tarot-cards.ts";
 import { createWeaponListQuery, matchWeaponList } from "./panel/weapon-list.ts";
-import { createGenshinPanelArchive, createGenshinPanelDamagePreferences, createGenshinPanelQuery, matchLegacyGenshinExtremePanel } from "./panel/panel.ts";
+import { createGenshinPanelArchive, createGenshinLegacyPanelReader, createGenshinPanelDamagePreferences, createGenshinPanelQuery, matchLegacyGenshinExtremePanel } from "./panel/panel.ts";
 import { createGenshinAvatarCards, matchGenshinAvatarCard } from "./panel/avatar-card.ts";
 import { isAvatarOriginal } from "./panel/avatar-card-original.ts";
 import { createGenshinShowcaseCommand, matchGenshinShowcase } from "./panel/showcase-command.ts";
 import { matchGenshinPanelDiscard } from "./panel/model.ts";
-import { createGroupPanelRank, type GroupRankContext } from "./panel/group-rank.ts";
+import { createGroupPanelRank, matchScopedGenshinRankSettings, type GroupRankContext } from "./panel/group-rank.ts";
 import { matchGroupPanelRank, resolveGroupPanelRank } from "./panel/group-rank-model.ts";
 import { createGenshinShowcaseClient } from "./panel/showcase-client.ts";
 import { createGenshinGroupShowcaseReader } from "./panel/showcase-reader.ts";
@@ -189,9 +195,10 @@ interface GachaContext extends GroupRankContext {
     { readonly type: "record"; readonly file: Uint8Array }): unknown;
 }
 
-export function createModule({ signal: lifecycle, lockFile, runtimeVersion, roleQFace = true, panelCacheRuntime, hoyoTransport, profileScope }: {
+export function createModule({ signal: lifecycle, lockFile, runtimeVersion, roleQFace = true, panelCacheRuntime, hoyoTransport, profileScope, groupProfiles }: {
   signal: AbortSignal;
   profileScope?: GameCommandIdentity;
+  groupProfiles?: QqBotGroupProfileProvider;
   lockFile: Parameters<typeof createGenshinGachaHistoryStore>[1];
   runtimeVersion?: { readonly version?: string; readonly revision?: string };
   roleQFace?: boolean;
@@ -213,6 +220,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const characterAliases = createGameCharacterAliasCommands(lockFile, signal);
   const publicRank = createGenshinCustomRank(signal);
   const profiles = profileScope?.store ?? createProfileStore(Bun.env.LOTUS_PROFILE_DIR || undefined);
+  const callerDefaults = profileScope ? createGameProfileDefaults(join(profileScope.dataRoot!, "game-profile-defaults"), profiles, lockFile, { profileScope }) : undefined;
   const history = createGenshinGachaHistoryStore(privatePath(historyDirectory, "gacha"), lockFile, profileScope);
   const achievements = createAchievementCommand(profiles, lockFile, signal, privateAchievements ? { store: createAchievementProgressStore(privateAchievements, [], lockFile, profileScope) } : undefined);
   const client = createProfileHoyoClient(profiles, hoyoTransport);
@@ -224,6 +232,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const sevenSaintsDecks = createSevenSaintsDeckQuery(profiles, client, signal);
   const panelArchive = createGenshinPanelArchive(lockFile, privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", scopedOwner: profileScope } : undefined);
   const exportPanel = createGenshinPanelExport(profiles, panelArchive, signal, readPanelTheme);
+  const signedLegacyExport = profileScope ? createGenshinSignedPanelExport(panelArchive, signal, readPanelTheme, { readOwnedLegacy: createGenshinLegacyPanelReader() }) : undefined;
   const transferPanel = createGenshinPanelTransfer(profiles, panelArchive, signal, readPanelTheme);
   const avatarCards = createGenshinAvatarCards(profiles, client, lockFile, signal, { archive: panelArchive, ...(profileScope ? { directory: privatePath("", "avatar-preferences"), scopedOwner: profileScope, legacySource: "", photoStorage: createPrivateAvatarPhotoStorage(privatePath("", "avatar-receipts"), profileScope) } : {}) });
   const panelPreferences = createGenshinPanelDamagePreferences(lockFile, signal, privatePanels, profileScope ? "" : undefined, profileScope);
@@ -242,10 +251,11 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const recordStygianScore = createPersonalStygianScoreRecorder(stygianConsentStore, stygianScores);
   const personalHardChallenge = createPersonalHardChallengeQuery(profiles, client, signal, undefined, recordStygianScore);
   const stygianGroupRank = createStygianGroupRank(profiles, stygianConsentStore, signal, { readPersonal: stygianScores.read });
-  const tarotCards = createGenshinTarotCards(privatePath(tarotCardsDirectory, "tarot-cards"), profiles, client, lockFile, signal);
+  const tarotCards = createGenshinTarotCards(privatePath(tarotCardsDirectory, "tarot-cards"), profiles, client, lockFile, signal, { profileScope, groupProfiles });
+  const readPublicGroupPanel = profileScope ? createScopedGenshinOfficialReader(profileScope, client, { resolveCallerProfile: async () => (await callerDefaults!.read(profileScope.owner)).gs ?? 1 }) : undefined;
   const fetchShowcase = createGenshinShowcaseClient();
   const groupRank = createGroupPanelRank(privatePath(Bun.env.LOTUS_GENSHIN_PANEL_RANK_DIR?.trim() || groupPanelRankDirectory, "panel-ranks"), profiles, lockFile, signal,
-    { official: createGenshinCachedGroupPanels(profiles, client, lockFile), discardedAt: panelArchive.discardedAt, readShowcase: createGenshinGroupShowcaseReader(fetchShowcase),
+    { profileScope, groupProfiles, scopedOptions: { readPublic: readPublicGroupPanel }, official: profileScope ? undefined : createGenshinCachedGroupPanels(profiles, client, lockFile), discardedAt: panelArchive.discardedAt, readShowcase: createGenshinGroupShowcaseReader(fetchShowcase),
       readEnemyLevel: panelPreferences.level });
   const groupRankMatches = new WeakMap<GachaContext, Awaited<ReturnType<typeof resolveGroupPanelRank>>>();
   const showcase = createGenshinShowcaseCommand(profiles, lockFile, signal, { readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, groupRank, ...(privatePanels ? { privateDirectory: privatePanels, directory: privatePath("", "showcases"), scopedOwner: profileScope } : {}) });
@@ -437,6 +447,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
     async fallbackFeatures(context: GachaContext) {
       if (profileScope && (genshinScope(context) !== profileScope || signal.aborted)) return [];
       const { normalizedMessage: message, attachment } = context;
+      const legacyExport = profileScope && matchPanelSignatureCommand(message);
+      if (legacyExport && legacyExport.game === "gs" && legacyExport.action === "export") return [$t("index.text_81f59af71e")];
       if (voice.features(message, context)) return [genshinVoiceFeature];
       if (matchPanelTransferCommand(message)?.game === "gs") return [$t("index.text_81f59af71e")];
       const customRankCommand = matchArkRankCommand(message);
@@ -478,6 +490,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
         gachaRepairCommand.test(message) || externalGachaCommand.test(message) || exportCommand.test(message) || matchGachaQuery(message) ||
         (!message.trim() && attachment && /\.json$/iu.test(attachment.name));
       if (gacha) return [$t("index.text_5f636b7036")];
+      if (profileScope && matchScopedGenshinRankSettings(message)) return [$t("index.text_81f59af71e")];
       const customRank = await resolveGroupPanelRank(message);
       if (customRank) {
         groupRankMatches.set(context, customRank);
@@ -487,6 +500,17 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
     },
     async fallback(_message: string, context: GachaContext) {
       if (profileScope && (genshinScope(context) !== profileScope || signal.aborted)) return [];
+      const legacyExport = profileScope && matchPanelSignatureCommand(context.normalizedMessage);
+      if (profileScope && legacyExport && legacyExport.game === "gs" && legacyExport.action === "export") {
+        if (context.message_type !== "private" || !context.uploadFile || !context.protocolMessage) return $t("panel.panel-file.text_422a7cd8e3");
+        const profileId = (await callerDefaults!.read(profileScope.owner)).gs ?? 1;
+        const authorize = await ownedPanelAuthorization(profiles, "gs", legacyExport.uid!, profileId, {
+          user: profileScope.owner, signal, isCurrent: profileScope.current, profileScope,
+          protocolMessage: context.protocolMessage, message_type: context.message_type,
+        });
+        if (!authorize) return $t("panel.panel-file.text_4cf6c28bb7");
+        return signedLegacyExport!({ uid: legacyExport.uid!, authorize: async () => authorize() }, context);
+      }
       if (matchesWishReincarnation(context.normalizedMessage)) return reincarnation(context);
       const abyssTeam = matchGenshinAbyssTeam(context.normalizedMessage);
       if (abyssTeam) return abyssTeams(abyssTeam, context);
@@ -572,6 +596,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
       if (pool !== undefined) return pool;
       const rankStats = await queryRankStats(context.normalizedMessage, signal);
       if (rankStats !== undefined) return rankStats;
+      const scopedRankSetting = await groupRank.settings(context.normalizedMessage, context);
+      if (scopedRankSetting !== undefined) return scopedRankSetting;
       const resolvedRank = groupRankMatches.get(context) ?? matchGroupPanelRank(context.normalizedMessage);
       const groupPanelRank = await groupRank.query(resolvedRank, context, readPanelTheme)
         .catch(() => signal.aborted ? undefined : $t("index.text_85f1be73b9"));

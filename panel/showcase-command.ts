@@ -102,9 +102,9 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
       const avatars = Object.values(snapshot.avatars).sort((a, b) =>
         (b.star ?? 0) - (a.star ?? 0) || b.level - a.level || b.id - a.id);
       if (groupRank && bound && !uid && !("characterName" in command)) {
-        await groupRank.register(context, profileId, bound, requestedAt, async () => {
+        await Promise.resolve(groupRank.register(context, profileId, bound, requestedAt, async () => {
           if (!await isCurrent()) throw new ProfileError("changed", $t("panel.showcase-command.text_8c0520198c"));
-        }).catch(() => undefined);
+        })).catch(() => undefined);
       }
       try {
         const { png } = await render(snapshot, avatars, assets, { updated: true, profileId });

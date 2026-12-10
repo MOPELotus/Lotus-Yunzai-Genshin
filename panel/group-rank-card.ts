@@ -110,9 +110,9 @@ async function assetsForRow(avatar: RankAvatar, theme: PanelTheme) {
 
 export async function renderGroupPanelRank(name: string, rankMode: RankMode,
   rows: readonly { readonly uid: string; readonly qq?: string; readonly avatar: RankAvatar }[], theme: PanelTheme, mode: RenderMode = "auto",
-  { signal, inlineImageByteLimit, refreshSummary, aggregateTitle, publicRanking, pagination }: { readonly signal?: AbortSignal; readonly inlineImageByteLimit?: number;
+  { signal, inlineImageByteLimit, refreshSummary, aggregateTitle, publicRanking, pagination, groupScopeDescription }: { readonly signal?: AbortSignal; readonly inlineImageByteLimit?: number;
     readonly refreshSummary?: string; readonly aggregateTitle?: string; readonly pagination?: RankPagination;
-    readonly publicRanking?: { readonly filters: string; readonly count: number } } = {}) {
+    readonly groupScopeDescription?: string; readonly publicRanking?: { readonly filters: string; readonly count: number } } = {}) {
   const element = aggregateTitle ? "hydro" : rows[0]?.avatar.elem ?? "hydro";
   const qqFaces = await loadGroupRankQqAvatars(rows.map(row => row.qq), signal);
   const [fonts, backdrop, texture, medals, first, talentBadge, crown, emptyRelic, rarity, people] = await Promise.all([
@@ -178,7 +178,7 @@ export async function renderGroupPanelRank(name: string, rankMode: RankMode,
         write(heading, x, y, 13, { color: gold });
         font(13);
         const bodyX = x + ctx.measureText(heading).width + 3;
-        write(refreshSummary && index === 4 ? $t("panel.group-rank-card.text_9e04b4d97d") : body,
+        write(index === 4 && groupScopeDescription ? groupScopeDescription : refreshSummary && index === 4 ? $t("panel.group-rank-card.text_9e04b4d97d") : body,
           bodyX, y, 13, { maxWidth: width - 39 - bodyX });
       });
       if (refreshSummary) write(refreshSummary, 54, 261, 13, { color: gold, maxWidth: width - 95 });
