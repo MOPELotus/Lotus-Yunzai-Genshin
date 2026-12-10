@@ -70,6 +70,7 @@ export function createGenshinSignedPanelExport(archive: SignedExportArchive, sig
       const file = snapshot?.uid === uid ? exportFile(snapshot) : undefined;
       if (await archive.discardedAt(qq, uid)) return $t("panel.panel-file.text_49a85d1f84");
       if (!await verify()) return unauthorized;
+      if (await archive.discardedAt(qq, uid)) return $t("panel.panel-file.text_49a85d1f84");
       active.throwIfAborted();
       if (!file) return $t("panel.panel-file.text_f5ad50c37a");
       const result = await uploadFile(file);

@@ -339,3 +339,19 @@ test("scoped UID signed export rechecks the owned catalog, private discard bound
     expect(await run(next.selection, next.context)).toBeUndefined(); expect(next.calls).toHaveLength(0);
   } finally { next.scope.abort(); await rm(next.work, { recursive: true, force: true }); }
 });
+
+
+test("scoped signed export never uploads an old snapshot deleted during the final ownership proof", async () => {
+  const f = await scopedSignedFixture(); let proofs = 0;
+  try {
+    const run = createGenshinSignedPanelExport(f.archive, f.scope.signal, async () => catalog, { readOwnedLegacy: f.read });
+    const selection = { uid, authorize: async (candidate: string) => {
+      const allowed = await f.selection.authorize(candidate);
+      if (++proofs === 3) await f.archive.discard(f.scope.owner, uid, Date.now, f.scope.verify);
+      return allowed;
+    } };
+    expect(await run(selection, f.context)).toContain("已删除");
+    expect(proofs).toBe(3);
+    expect(f.calls).toHaveLength(0);
+  } finally { f.scope.abort(); await rm(f.work, { recursive: true, force: true }); }
+});
