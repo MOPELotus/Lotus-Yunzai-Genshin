@@ -21,7 +21,7 @@ test('opaque monthly and achievement archives persist only the scoped owner and 
   expect(await readFile(path,'utf8')).toBe(before);current=true;
   const achievements=createAchievementProgressStore(join(root,'achievements'),[],lockFile,scope);
   const categories:Parameters<typeof achievements.merge>[2]=[{game:'gi',id:'fixture',name:'fixture',version:'test',sourceUrl:'https://example.invalid',entries:[{id:'1',name:'A',description:'test',priority:1}]}];
-  const input=parseAchievementExport({info:{export_app:'cocogoat'},list:[{id:1,status:3,timestamp:1700000000}]});
+  const input=parseAchievementExport({info:{export_app:'cocogoat'},list:[{id:1,status:3,timestamp:1700000000}]},identity.uid);
   expect((await achievements.merge(identity,input,categories,async()=>{})).added).toBe(1);
   expect((await achievements.read(owner,identity.uid))['1']?.id).toBe(1);
   await expect(achievements.read('qqbot_'+'b'.repeat(64),identity.uid)).rejects.toThrow();

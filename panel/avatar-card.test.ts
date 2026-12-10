@@ -118,7 +118,7 @@ test("显式 UID 只读本人同步角色，回执在角色移除后失效", asy
     expect(archiveReads).toBe(0);
     const delivered = await query.query(matchGenshinAvatarCard(`#胡桃卡片${uid}`), context);
     expect(delivered).toMatchObject({ type: "delivery", message: image });
-    if (typeof delivered !== "object" || !("onDelivered" in delivered)) throw Error("缺少角色卡回执");
+    if (typeof delivered !== "object" || !("type" in delivered) || delivered.type !== "delivery") throw Error("缺少角色卡回执");
     await delivered.onDelivered(56);
     const quoted = { ...context, reply_id: "56", message: [{ type: "reply", id: "56" }],
       async lookupMediaReply() { return { user_id: 99, message: [{ type: "image" as const, file: "art.png" }] }; } };
