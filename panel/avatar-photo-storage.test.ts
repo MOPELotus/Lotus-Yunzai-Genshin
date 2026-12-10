@@ -1,3 +1,4 @@
+import { protocolConversationKey } from "../../../lib/adapters/optional-protocol.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,13 +14,13 @@ test("opaque original receipts persist across ledger recreation and isolate owne
   let now = Date.now(), current = true;
   const controller = new AbortController(), principal = "b".repeat(64), owner = `qqbot_${principal}`;
   const store = createProfileStore(join(directory, "profiles"), { scopedOwner: owner, current: () => current });
-  const cap = issueScopedBusinessIdentity({ authRevision: "test-authorization-v1", realmKey: "a".repeat(64), principal, conversationKey: "room:abc", store, dataRoot: directory,
+  const protocolMessage = { scope: { adapter: "qqbot", instance: "bot", account: "a" }, conversation: { kind: "group" as const, id: "room" },
+    actor: "opaque-user", messageId: "request-id", parts: [], replyTo: "provider/card:id" };
+  const cap = issueScopedBusinessIdentity({protocolActor:protocolMessage.actor, authRevision: "test-authorization-v1", realmKey: "a".repeat(64), principal, conversationKey: protocolConversationKey(protocolMessage), store, dataRoot: directory,
     storageOwnerKey: owner, current: () => current, signal: controller.signal });
   const guard = { owner, current: cap.current, signal: cap.signal };
   const storage = () => createPrivateAvatarPhotoStorage(join(directory, "receipts"), guard, () => now);
   const ledger = () => createAvatarPhotoLedger(storage(), controller.signal, () => now);
-  const protocolMessage = { scope: { adapter: "qqbot", instance: "bot", account: "a" }, conversation: { kind: "group" as const, id: "room" },
-    actor: "opaque-user", messageId: "request-id", parts: [], replyTo: "provider/card:id" };
   const context: AvatarPhotoContext = { profileOwner: cap, protocolMessage };
   const receipt: ProtocolDeliveredReceipt = { ...protocolMessage, id: "provider/card:id", conversationKey: cap.conversationKey };
   const photo = { root: "gallery" as const, path: ["胡桃", "画.png"], sha256: "1".repeat(64) };
@@ -31,10 +32,10 @@ test("opaque original receipts persist across ledger recreation and isolate owne
     expect(await ledger().find(context)).toMatchObject({ photo, owner: { ...profile, qq: owner } });
     expect(await ledger().find({ ...context, protocolMessage: { ...protocolMessage, replyTo: "other" } })).toBeUndefined();
     expect(await ledger().find({ ...context, profileOwner: { ...cap } })).toBeUndefined();
-    const otherCap = issueScopedBusinessIdentity({ authRevision: "test-authorization-v1", realmKey: cap.realmKey, principal, conversationKey: "other-room", store, dataRoot: directory,
+    const otherCap = issueScopedBusinessIdentity({protocolActor:protocolMessage.actor, authRevision: "test-authorization-v1", realmKey: cap.realmKey, principal, conversationKey: "other-room", store, dataRoot: directory,
       storageOwnerKey: owner, current: () => current, signal: controller.signal });
     expect(await ledger().find({ ...context, profileOwner: otherCap })).toBeUndefined();
-    const reboundCap = issueScopedBusinessIdentity({ authRevision: "test-authorization-v2", realmKey: cap.realmKey, principal,
+    const reboundCap = issueScopedBusinessIdentity({protocolActor:protocolMessage.actor, authRevision: "test-authorization-v2", realmKey: cap.realmKey, principal,
       conversationKey: cap.conversationKey, store, dataRoot: directory, storageOwnerKey: owner, current: () => current, signal: controller.signal });
     expect(await ledger().find({ ...context, profileOwner: reboundCap })).toBeUndefined();
     now += 10800_000;

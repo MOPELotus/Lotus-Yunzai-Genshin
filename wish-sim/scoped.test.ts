@@ -15,7 +15,7 @@ import { createGenshinGachaRepair } from "../gacha-repair.ts";
 
 const owner = `qqbot_${"a".repeat(64)}`;
 function identity(root: string, conversationKey = "channel-one", current = () => true, permissions: readonly ("game-settings")[] = []) {
-  return issueScopedBusinessIdentity({ realmKey: "b".repeat(64), principal: "a".repeat(64), conversationKey, authRevision: "fixture-revision",
+  return issueScopedBusinessIdentity({protocolActor:"synthetic-actor", realmKey: "b".repeat(64), principal: "a".repeat(64), conversationKey, authRevision: "fixture-revision",
     storageOwnerKey: owner, dataRoot: root, store: {} as never, current, permissions, signal: new AbortController().signal });
 }
 const time = Date.parse("2026-09-06T16:00:00+08:00");

@@ -83,7 +83,7 @@ test("opaque voice receipts are bound to verified owner and conversation without
   const lifecycle = new AbortController();
   const protocol = {scope:{adapter:"qqbot",instance:"fixture",account:"bot"},conversation:{kind:"private" as const,id:"opaque-room"},actor:"opaque-person",messageId:"incoming",parts:[]};
   let current=true;
-  const cap=issueScopedBusinessIdentity({authRevision:"fixture-r1",realmKey:"a".repeat(64),principal:"b".repeat(64),conversationKey:protocolConversationKey(protocol),storageOwnerKey:"qqbot_"+"b".repeat(64),dataRoot:"/var/tmp/voice-scoped-fixture",store:{} as never,current:()=>current,signal:lifecycle.signal});
+  const cap=issueScopedBusinessIdentity({protocolActor:protocol.actor,authRevision:"fixture-r1",realmKey:"a".repeat(64),principal:"b".repeat(64),conversationKey:protocolConversationKey(protocol),storageOwnerKey:"qqbot_"+"b".repeat(64),dataRoot:"/var/tmp/voice-scoped-fixture",store:{} as never,current:()=>current,signal:lifecycle.signal});
   const sends: unknown[]=[];
   const feature=createCharacterVoiceCommands(lifecycle.signal,{resolve:async()=>({name:"可莉"}),render:async()=>({png:Buffer.from("fixture"),engine:{} as never}),source:createVoiceSource((async(input)=>String(input).includes("channel_id")?Response.json(index):String(input).includes("entry_page_id")?Response.json(fixture()):new Response(Buffer.concat([Buffer.from("ID3"),Buffer.alloc(60)]),{headers:{"content-type":"audio/mpeg"}})) as typeof fetch)});
   const base:VoiceContext={message_type:"private",profileOwner:cap,protocolMessage:protocol,reply:async(message)=>{sends.push(message);return true;}};

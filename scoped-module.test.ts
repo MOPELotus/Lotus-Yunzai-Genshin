@@ -16,7 +16,7 @@ test("scoped module dispatch imports and exports only its own local gacha, isola
   const profiles=createProfileStore(join(root,"profiles"),{scopedOwner:owner,current:()=>current});
   await mkdir(join(root,"profiles"));
   await writeFile(join(root,"profiles",owner+".yaml"),Bun.YAML.stringify({user:{qq:owner},profile:{id:1},account:{stuid:"8001",stoken:"fixture",cookie:"account_id=8001;cookie_token=fixture;ltuid=8001;ltoken=fixture",game_roles:{gs:[{uid:"100000003",region:"cn_gf01",game_biz:"hk4e_cn"}]},current_uid:{gs:"100000003"}},device:{id:"fixture-device",fp:"fixture-fp"}}));
-  const cap=issueScopedBusinessIdentity({authRevision:"fixture-r1",realmKey:"a".repeat(64),principal:"d".repeat(64),conversationKey:protocolConversationKey(protocol),storageOwnerKey:owner,dataRoot:join(root,"private"),store:profiles,current:()=>current,signal:life.signal});
+  const cap=issueScopedBusinessIdentity({protocolActor:protocol.actor,authRevision:"fixture-r1",realmKey:"a".repeat(64),principal:"d".repeat(64),conversationKey:protocolConversationKey(protocol),storageOwnerKey:owner,dataRoot:join(root,"private"),store:profiles,current:()=>current,signal:life.signal});
   const module=createModule({signal:life.signal,lockFile,profileScope:cap,hoyoTransport:async()=>{calls++;throw Error("unexpected network");}});
   const context={profileOwner:cap,protocolMessage:protocol,message_type:"private",normalizedMessage:"#导入记录",canReadAttachments:true,reply(){return true;}};
   expect(await module.fallbackFeatures(context)).not.toEqual([]);
@@ -29,6 +29,7 @@ test("scoped module dispatch imports and exports only its own local gacha, isola
   expect((await readdir(join(root,"private","genshin","gacha")))).toContain(owner);
   expect(await module.fallback("",{...context,profileOwner:{...cap}})).toEqual([]);
   expect(await module.fallbackFeatures({...context,profileOwner:undefined,user_id:42})).toEqual([]);
+  expect(await module.fallback("",{...context,protocolMessage:{...protocol,actor:"other"}})).toEqual([]);
   expect(calls).toBe(0);
   current=false;
   expect(await module.fallbackFeatures(context)).toEqual([]);

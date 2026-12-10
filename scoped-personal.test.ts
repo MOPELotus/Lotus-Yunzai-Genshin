@@ -17,7 +17,7 @@ test('opaque personal monthly reads its own scoped profile without a QQ number a
   await writeFile(join(directory,owner+'.yaml'),Bun.YAML.stringify({user:{qq:owner},profile:{id:1},account:{
    stuid:'8080',stoken:'fixture',cookie:'account_id=8080;cookie_token=fixture;ltuid=8080;ltoken=fixture',
    game_roles:{gs:[{uid:'500000003',region:'cn_qd01',game_biz:'hk4e_cn'}]},current_uid:{gs:'500000003'}},device:{id:'fixture-device',fp:'fixture-fp'}}));
-  const scope=issueScopedBusinessIdentity({authRevision:"fixture-revision",realmKey:'b'.repeat(64),conversationKey:'private-fixture',principal,store:profiles,dataRoot:directory,storageOwnerKey:owner,current:()=>current,signal:lifecycle.signal});
+  const scope=issueScopedBusinessIdentity({protocolActor:"synthetic-actor",authRevision:"fixture-revision",realmKey:'b'.repeat(64),conversationKey:'private-fixture',principal,store:profiles,dataRoot:directory,storageOwnerKey:owner,current:()=>current,signal:lifecycle.signal});
   const client=createHoyoClient(async()=>{calls++;return Response.json({retcode:0,data:{bind_uid:'500000003',bind_region:'cn_qd01',data_month:12,month_data:{current_primogems:12,current_mora:30,group_by:[]}}});},{profiles,exchange:async()=>{throw Error("unexpected credential renewal");}});
   const run=createGenshinMonthlyQuery(scope.store,client,lifecycle.signal,{now:()=>Date.UTC(2027,0,2),render:async()=>{throw Error('text rendering fixture');}});
   const context={message_type:'private',profileOwner:scope};
@@ -38,7 +38,7 @@ test('opaque payment authorization persists privately, isolates conversations an
  try{
   const profiles=createProfileStore(directory,{scopedOwner:owner,current:()=>current});
   await writeFile(join(directory,owner+'.yaml'),Bun.YAML.stringify({user:{qq:owner},profile:{id:1},account:{stuid:'8080',stoken:'fixture',cookie:'account_id=8080;cookie_token=fixture;ltuid=8080;ltoken=fixture',game_roles:{gs:[{uid:'500000003',region:'cn_qd01',game_biz:'hk4e_cn'}]},current_uid:{gs:'500000003'}}}));
-  const makeScope=(conversationKey:string)=>issueScopedBusinessIdentity({authRevision:"fixture-revision",realmKey:'d'.repeat(64),conversationKey,principal,store:profiles,dataRoot:directory,storageOwnerKey:owner,current:()=>current,signal:lifecycle.signal});
+  const makeScope=(conversationKey:string)=>issueScopedBusinessIdentity({protocolActor:"synthetic-actor",authRevision:"fixture-revision",realmKey:'d'.repeat(64),conversationKey,principal,store:profiles,dataRoot:directory,storageOwnerKey:owner,current:()=>current,signal:lifecycle.signal});
   const scope=makeScope('private-one'),other=makeScope('private-two');
   const {createGenshinPayLogCommand}=await import('./pay-log-command.ts');
   const {lockFile}=await import('../../lib/file-lock.ts');

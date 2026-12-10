@@ -1,3 +1,4 @@
+import { protocolConversationKey } from "../../lib/adapters/optional-protocol.ts";
 import { issueScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
 import type { MessageEvent, ReplyOptions } from "../../lib/messages.ts";
 import { expect, test } from "bun:test";
@@ -195,7 +196,8 @@ test("opaque birthday scope uses real delivery receipts and revocation prevents 
     parsed.user.qq = owner;
     await writeFile(join(root, `${owner}-2.yaml`), Bun.YAML.stringify(parsed));
     const profiles = createProfileStore(root, { scopedOwner: owner, current: () => current });
-    const scope = issueScopedBusinessIdentity({authRevision:"fixture-revision", realmKey: "b".repeat(64), principal, conversationKey: "group-fixture",
+    const protocolMessage = {scope:{adapter:"qqbot",instance:"fixture",account:"bot"},conversation:{kind:"group" as const,id:"group-fixture"},actor:"synthetic-actor",messageId:"fixture-in",parts:[]};
+    const scope = issueScopedBusinessIdentity({protocolActor:protocolMessage.actor,authRevision:"fixture-revision", realmKey: "b".repeat(64), principal, conversationKey: protocolConversationKey(protocolMessage),
       store: profiles, dataRoot: root, storageOwnerKey: owner, current: () => current, signal: lifecycle.signal });
     let claims = 0;
     const run = createGenshinBirthdayPhotoCommand(scope.store, { async refreshCredentials() { throw Error("unexpected refresh"); } }, lifecycle.signal, {
@@ -207,12 +209,12 @@ test("opaque birthday scope uses real delivery receipts and revocation prevents 
       }, loadArt: photo,
     });
     const context = { profileOwner: scope, message_type: "group",
-      protocolMessage: {} as NonNullable<MessageEvent["protocolMessage"]>,
+      protocolMessage,
       async reply(message: unknown, _quote?: boolean, options?: ReplyOptions) {
         if (typeof message !== "string") {
           expect(options?.onDelivered).toBeUndefined();
           if (revokeOnImage) current = false;
-          if (receipt) await options?.onProtocolDelivered?.({} as Parameters<NonNullable<ReplyOptions["onProtocolDelivered"]>>[0]);
+          if (receipt) await options?.onProtocolDelivered?.({...protocolMessage,id:"sent",conversationKey:scope.conversationKey});
         }
         return true;
       } };

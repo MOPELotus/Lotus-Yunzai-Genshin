@@ -1,8 +1,10 @@
+import type { ProtocolIncomingMessage } from "../../lib/adapters/optional-protocol.ts";
 import { join, relative, resolve, sep } from "node:path";
-import { isScopedBusinessIdentity, type GameCommandIdentity, type ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
+import { isScopedBusinessIdentity, matchesScopedBusinessIdentity, type GameCommandIdentity, type ScopedBusinessIdentity } from "../../lib/scoped-business-identity.ts";
 
 export interface GenshinScopedContext {
   readonly user_id?: number;
+  readonly protocolMessage?: ProtocolIncomingMessage;
   readonly profileOwner?: ScopedBusinessIdentity;
   readonly privateCredentialSignal?: AbortSignal;
 }
@@ -10,7 +12,7 @@ export interface GenshinScopedContext {
 /** Opaque authority is accepted only when issued by the host, never inferred from event fields. */
 export function genshinScope(context: GenshinScopedContext): ScopedBusinessIdentity | undefined {
   const cap = context.profileOwner;
-  return cap !== undefined && isScopedBusinessIdentity(cap) && cap.current() ? cap : undefined;
+  return cap !== undefined && isScopedBusinessIdentity(cap) && cap.current() && (!context.protocolMessage || matchesScopedBusinessIdentity(cap, context.protocolMessage)) ? cap : undefined;
 }
 export function genshinCommandOwner(context: GenshinScopedContext): string | undefined {
   if (context.profileOwner !== undefined) return genshinScope(context)?.owner;

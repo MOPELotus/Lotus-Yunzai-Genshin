@@ -96,7 +96,7 @@ test("opaque settings require explicit game-settings authority and stop after re
   let current = true;
   const signal = new AbortController().signal;
   const store = createProfileStore(join(work, "profiles"), { scopedOwner: storageOwnerKey, current: () => current });
-  const base = { authRevision: "test-authorization-v1", realmKey: "a".repeat(64), principal, storageOwnerKey, conversationKey: "room", dataRoot: work, store, current: () => current, signal };
+  const base = { protocolActor:"synthetic-actor", authRevision: "test-authorization-v1", realmKey: "a".repeat(64), principal, storageOwnerKey, conversationKey: "room", dataRoot: work, store, current: () => current, signal };
   const ordinary = issueScopedBusinessIdentity(base);
   const allowed = issueScopedBusinessIdentity({ ...base, permissions: ["game-settings"] });
   const file = join(work, "config", "genshin-damage.yaml");

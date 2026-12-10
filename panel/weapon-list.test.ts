@@ -94,7 +94,7 @@ test("opaque profile owner queries its own weapons without QQ identity and rejec
     document.user.qq = owner;
     await writeFile(join(directory, `${owner}-3.yaml`), Bun.YAML.stringify(document));
     const profiles = createProfileStore(directory, { scopedOwner: owner, current: () => current });
-    const profileOwner = issueScopedBusinessIdentity({ authRevision: "test-authorization-v1", realmKey: "b".repeat(64), conversationKey: "synthetic-private", principal, store: profiles,
+    const profileOwner = issueScopedBusinessIdentity({protocolActor:"synthetic-actor", authRevision: "test-authorization-v1", realmKey: "b".repeat(64), conversationKey: "synthetic-private", principal, store: profiles,
       dataRoot: directory, storageOwnerKey: owner, current: () => current, signal: new AbortController().signal });
     const client = createHoyoClient(async () => { calls++; return Response.json({ retcode: 0,
       data: { role: { uid, server: region }, list: [keqing, furina] } }); }, { profiles, async exchange() { return credentials; } });
