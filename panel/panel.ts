@@ -982,6 +982,7 @@ export function createGenshinPanelQuery(
         avatars.map(avatar => avatar.id)).catch(() => undefined) : undefined;
       const renderList = async (marks?: typeof ranking): Promise<Image[]> => {
         const listOpts = { updated, profileId, qFace, rankMarkers: marks?.markers, rankParticipating: marks?.participating,
+          rankScopeDescription: marks && "scopeDescription" in marks && typeof marks.scopeDescription === "string" ? marks.scopeDescription : undefined,
           inlineImageByteLimit: context.inlineImageByteLimit };
         try {
           const { png } = await render.list(selectedPanel, avatars, assets, listOpts);

@@ -102,7 +102,7 @@ function renderName(ctx: Context, writer: Writer, name: string, constellation: n
   }
 }
 
-function rankLegend(ctx: Context, writer: Writer, symbols: Picture | undefined, top: number, participating: boolean) {
+function rankLegend(ctx: Context, writer: Writer, symbols: Picture | undefined, top: number, participating: boolean, scopeDescription?: string) {
   const { write } = writer;
   const icon = (left: number, artifact: boolean) => {
     if (symbols) {
@@ -112,20 +112,20 @@ function rankLegend(ctx: Context, writer: Writer, symbols: Picture | undefined, 
   };
   icon(25, false);
   if (!participating) {
-    write($t("panel.panel-list-card.text_fc4f28c635"), 44, top + 26, 12);
+    write(scopeDescription ?? $t("panel.panel-list-card.text_fc4f28c635"), 44, top + 26, 12);
     return;
   }
   icon(120, true);
   write($t("panel.panel-list-card.text_5e574e16da"), 44, top + 26, 12);
   write($t("panel.panel-list-card.text_7fcda2632f"), 139, top + 26, 12);
-  write($t("panel.panel-list-card.text_4e6045c1c6"), 237, top + 25, 10, { color: "#aaa" });
+  write(scopeDescription ?? $t("panel.panel-list-card.text_4e6045c1c6"), 237, top + 25, 10, { color: "#aaa" });
 }
 
 export async function renderPanelList(snapshot: PanelSnapshot, avatars: readonly PanelAvatar[], theme: PanelTheme, {
-  updated = false, profileId = 1, mode = "auto", rankMarkers, rankParticipating = Boolean(rankMarkers?.size),
+  updated = false, profileId = 1, mode = "auto", rankMarkers, rankParticipating = Boolean(rankMarkers?.size), rankScopeDescription,
   inlineImageByteLimit, page = 1, pageCount = 1, scale = 4, qFace = true,
 }: { readonly updated?: boolean; readonly profileId?: number; readonly mode?: Mode;
-  readonly rankMarkers?: ReadonlyMap<number, PanelRankMarker>; readonly rankParticipating?: boolean;
+  readonly rankMarkers?: ReadonlyMap<number, PanelRankMarker>; readonly rankParticipating?: boolean; readonly rankScopeDescription?: string;
   readonly inlineImageByteLimit?: number; readonly page?: number; readonly pageCount?: number; readonly scale?: 2 | 4; readonly qFace?: boolean } = {}) {
   const [faces, backdrop, texture, portraits, starBackgrounds, legend, damageBadges, artifactBadges] = await Promise.all([
     profileFonts(theme.resourceRoot), theme.picture("common", "bg", "bg-hydro.webp"),
@@ -182,7 +182,7 @@ export async function renderPanelList(snapshot: PanelSnapshot, avatars: readonly
 
     if (rankMarkers) panel(ctx, texture, [10, rankTop, 625, 37], () => {
       fill(ctx, "#0006", [10, rankTop, 625, 37]);
-      rankLegend(ctx, writer, legend, rankTop, rankParticipating);
+      rankLegend(ctx, writer, legend, rankTop, rankParticipating, rankScopeDescription);
     });
     panel(ctx, texture, [10, rosterTop, 625, rosterHeight + 35], () => {
       avatars.forEach((avatar, index) => {

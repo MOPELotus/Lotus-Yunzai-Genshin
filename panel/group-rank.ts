@@ -242,7 +242,12 @@ export function createGroupPanelRank(directory: string, profiles: RankProfiles, 
       return saved ? `本账号已${command.enabled ? "加入" : "从"}当前会话的原神群业务${command.enabled ? "。" : "隐藏。"}` : "原神群业务可见性保存失败。";
     },
     async listMarkers(context: GroupRankContext, profileId: number, selectedRole: Role, characterIds: readonly number[]) {
-      if (context.profileOwner !== undefined) return;
+      if (context.profileOwner !== undefined) {
+        if (!validScoped(context) || !scopedQuery) return;
+        const result = await scopedQuery.listMarkers(profileId, selectedRole, characterIds, async () => { const { readPanelTheme } = await import("./theme.ts"); return readPanelTheme(); }, await readLimit("gs", defaultLimit));
+        if (!result || !validScoped(context) || signal.aborted) return;
+        return { ...result, validate: async () => validScoped(context) && !signal.aborted && await result.validate() && validScoped(context) && !signal.aborted };
+      }
       const scope = scopeOf(context), role = publicRole(selectedRole);
       if (!scope || !role || !isRankProfile(profileId) || signal.aborted || !await isEnabled(scope)) return;
       const owner = { qq: scope.qq, profileId, role };
@@ -308,7 +313,11 @@ export function createGroupPanelRank(directory: string, profiles: RankProfiles, 
       if (signal.aborted) return;
       const intent = typeof rank === "string" ? await resolveGroupPanelRank(rank) : rank;
       if (!intent || signal.aborted) return;
-      if (context.profileOwner !== undefined) return validScoped(context) && scopedQuery ? scopedQuery(intent, loadTheme, context) : undefined;
+      if (context.profileOwner !== undefined) {
+        if (!validScoped(context) || !scopedQuery) return;
+        const result = await scopedQuery(intent, loadTheme, context);
+        return validScoped(context) && !signal.aborted ? result : undefined;
+      }
       const scope = scopeOf(context);
       if (!scope) return $t("panel.group-rank.text_a0db884d7d");
       if (!await isEnabled(scope)) return $t("panel.group-rank.text_4fedf3a6ad");

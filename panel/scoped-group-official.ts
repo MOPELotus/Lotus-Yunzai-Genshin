@@ -26,6 +26,8 @@ export function createScopedGenshinOfficialReader(scope:ScopedBusinessIdentity,c
   await authority();
   if(caller.game!=="gs"||!["hk4e_cn","hk4e_global"].includes(caller.role.gameBiz)||!["hk4e_cn","hk4e_global"].includes(entry.role.gameBiz))return{kind:"failed",fallback:false};
   if(caller.role.gameBiz!==entry.role.gameBiz)return{kind:"failed",fallback:true};
+  // A self-authenticated endpoint may expose private inventory; use an independent public showcase for the caller role.
+  if(caller.role.uid===entry.role.uid && caller.role.region===entry.role.region)return{kind:"failed",fallback:true};
   let revision=caller.revision;
   const identity=(source:ProfileRequestContext)=>JSON.stringify([source.qq,source.profileId,source.account.stuid,source.account.ltuid,source.account.mid,source.international?.accountId,source.international?.realm,source.role.uid,source.role.region,source.role.gameBiz]);
   const before=identity(caller);
