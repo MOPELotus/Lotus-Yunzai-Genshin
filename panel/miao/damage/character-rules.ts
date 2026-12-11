@@ -1061,10 +1061,12 @@ export const characterDamageRules: Readonly<Record<string, () => CharacterRule>>
     }, {
       title: '【魔导·秘仪】6命Q后「嘭嘭轰击」伤害',
       params: { cons_6: true },
+      cons: 6,
       dmg: ({ talent }, dmg) => dmg(talent.a['重击伤害'], 'a2')
     }, {
       title: '【魔导·秘仪】6命Q后「嘭嘭轰击」蒸发伤害',
       params: { cons_6: true },
+      cons: 6,
       dmg: ({ talent }, dmg) => dmg(talent.a['重击伤害'], 'a2', 'vaporize')
     }]
 
@@ -1987,7 +1989,8 @@ export const characterDamageRules: Readonly<Record<string, () => CharacterRule>>
       }
     }]
 
-    const mainAttr = 'hp,atk,cpct,cdmg,mastery'
+    const mainAttr = 'hp,cpct,cdmg,mastery'
+    const defDmgIdx = 5
 
     const buffs: (RuleBuff | string)[] = [{
       title: '天赋-折旋落英之庭：元素精通提升100点',
@@ -2027,7 +2030,7 @@ export const characterDamageRules: Readonly<Record<string, () => CharacterRule>>
         cdmg: ({ attr }) => Math.min(60, attr.hp / 1000 * 1.2)
       }
     }, 'vaporize']
-    return { details, mainAttr, buffs }
+    return { details, mainAttr, defDmgIdx, buffs }
   },
   "娜维娅": () => {
     const details: RuleDetail[] = [{
