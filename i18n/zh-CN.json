@@ -559,6 +559,18 @@
     "panel.upstream-20261220": {
       "description": "#角色、#练度统计、#角色列表均支持条件筛选（如 #角色 璃月 护盾、#角色 生命头、#练度统计 冰伤杯、#角色列表 治疗），其中地区按天赋书判定并含角色归属例外，治疗/护盾/减抗/减防依据技能、天赋及已拥有角色的实际命座判定，推荐主词条才按通用评分权重判定。仅 #角色 条件查询会附加未拥有角色（按0命判定且不计金数），#练度统计与#角色列表只列出已拥有角色。总金数按已拥有五星角色（命座+1）与已装备五星武器精炼数计算，排除免费旅行者、埃洛伊、奇偶及星锋剑，常驻五星计入总金数但不计入限定金。",
       "source": "plugins/genshin/panel/statistics.ts"
+    },
+    "panel.seven-saints-battle": {
+      "description": "七圣战绩",
+      "source": "plugins/genshin/panel/seven-saints-battle.ts"
+    },
+    "panel.seven-saints-battle-model": {
+      "description": "七圣战绩",
+      "source": "plugins/genshin/panel/seven-saints-battle-model.ts"
+    },
+    "panel.seven-saints-battle-card": {
+      "description": "七圣战绩",
+      "source": "plugins/genshin/panel/seven-saints-battle-card.ts"
     }
   },
   "messages": {
@@ -2922,7 +2934,31 @@
     "panel.upstream-20261220.unownedLabel": "未拥有",
     "panel.upstream-20261220.filteredSummary": "已拥有 {owned}/{total} · 总金数 {gold}（限定 {limited}）",
     "panel.upstream-20261220.danicaCombat": "双暴",
-    "panel.upstream-20261220.annaBuff": "安娜丝塔夏技能开启时，按4层计算提供 [cdmg]% 暴击伤害，按冰角色数提供 [atkPct]% 攻击力，按雷角色数提供 [mastery] 元素精通（默认2冰2雷）。"
+    "panel.upstream-20261220.annaBuff": "安娜丝塔夏技能开启时，按4层计算提供 [cdmg]% 暴击伤害，按冰角色数提供 [atkPct]% 攻击力，按雷角色数提供 [mastery] 元素精通（默认2冰2雷）。",
+    "panel.seven-saints-battle.title": "七圣战绩",
+    "panel.seven-saints-battle.challengeTitle": "胜冠之试",
+    "panel.seven-saints-battle.schedulesTitle": "胜冠之试期数",
+    "panel.seven-saints-battle.matchesTitle": "最近对局",
+    "panel.seven-saints-battle.favouritesTitle": "收藏对局",
+    "panel.seven-saints-battle.notAllowed": "仅限查询本人登录档案的七圣战绩",
+    "panel.seven-saints-battle.invalidProfile": "档案编号无效，请检查后重试",
+    "panel.seven-saints-battle.busy": "已有七圣战绩查询进行中，请稍候",
+    "panel.seven-saints-battle.changed": "账号信息已变更，本次发送已撤销，请重试",
+    "panel.seven-saints-battle.loginRequired": "请先登录并绑定角色后再查询",
+    "panel.seven-saints-battle.requestFailed": "查询失败，请稍后重试",
+    "panel.seven-saints-battle.noSchedules": "暂无可用的胜冠之试期数",
+    "panel.seven-saints-battle.unknownSchedule": "未找到期数 {scheduleId}，可发送 {command} 查看可用期数",
+    "panel.seven-saints-battle.noMatches": "当前分类下暂无对局记录",
+    "panel.seven-saints-battle.bestWins": "最佳记录 {wins} 胜",
+    "panel.seven-saints-battle.honors": "荣誉角色",
+    "panel.seven-saints-battle.decks": "使用牌组",
+    "panel.seven-saints-battle.wins": "{wins} 胜",
+    "panel.seven-saints-battle.versus": "对阵",
+    "panel.seven-saints-battle.win": "胜利",
+    "panel.seven-saints-battle.loss": "失败",
+    "panel.seven-saints-battle.noData": "暂无记录",
+    "panel.seven-saints-battle.navigation": "详细命令与用法见 [https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)",
+    "panel.seven-saints-battle.invalidResponse": "七圣战绩数据异常，请稍后重试"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

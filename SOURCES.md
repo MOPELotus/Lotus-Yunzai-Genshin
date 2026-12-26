@@ -93,3 +93,8 @@ Lolomi 固定采用点推进至 [`b4a4080105484295c455fbe70356082d3108ca9d`](htt
 
 
 本次变更同步自 [Lolomi 固定提交](https://github.com/luleill/lolomi-calc/commit/42be584db289a847bac88b00e62333656a0e00a5) 中的妮露与流浪者计算规则及倍率表，并与原有Miao旧条目统一合并保留。由于上游无共同祖先，已逐文件树对比确认原班尼特与菲林斯内容未变且未删除已采用内容。
+
+
+### 七圣战绩
+
+BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965edb03e057e97bcd8b74e25b6ef8](https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965edb03e057e97bcd8b74e25b6ef8)，MIT）：仅参考其官方接口路径与公开响应字段；原生业务逻辑与 Skia 卡片由本项目独立实现，尚未进行真实账号联调。
