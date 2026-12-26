@@ -571,6 +571,10 @@
     "panel.seven-saints-battle-card": {
       "description": "七圣战绩",
       "source": "plugins/genshin/panel/seven-saints-battle-card.ts"
+    },
+    "mimo": {
+      "description": "MIMO",
+      "source": "plugins/genshin/mimo-command.ts"
     }
   },
   "messages": {
@@ -2958,7 +2962,22 @@
     "panel.seven-saints-battle.loss": "失败",
     "panel.seven-saints-battle.noData": "暂无记录",
     "panel.seven-saints-battle.navigation": "详细命令与用法见 [https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)",
-    "panel.seven-saints-battle.invalidResponse": "七圣战绩数据异常，请稍后重试"
+    "panel.seven-saints-battle.invalidResponse": "七圣战绩数据异常，请稍后重试",
+    "mimo.privateOnly": "此操作仅限本人在有效私聊中使用，请私聊机器人后再试。",
+    "mimo.osRequired": "当前档案需先绑定并验证国际服原神账号及角色，请完成验证后再使用此功能。",
+    "mimo.servers": "国际服 MIMO 可用服务器列表：\n{servers}",
+    "mimo.status": "国际服 MIMO 当前活动状态\n活动版本：{version}\n绑定账号：{account}",
+    "mimo.unbound": "未绑定",
+    "mimo.noRole": "所选服务器下未查询到您的国际服原神角色，请检查服务器选择后重试。",
+    "mimo.prepare": "即将把国际服原神角色绑定至 Traveling Mimo / Hilichurl's Workshop：\n目标角色 UID：{uid}\n服务器：{server}\n活动版本：{version}\n确认码：{code}\n\n请确认以上信息无误，并在 5 分钟内发送以下命令完成绑定：\n#原神MIMO确认绑定 {code} 档案{profile}\n注意：此操作仅绑定 MIMO 活动账号，非自动签到授权，也不会修改普通原神已选角色。",
+    "mimo.bound": "已成功将角色 UID {uid}（服务器：{server}）绑定至国际服 MIMO。",
+    "mimo.confirmInvalid": "确认码无效、已过期（超过 5 分钟），或不属于当前私聊及档案，请重新发起绑定。",
+    "mimo.busy": "当前有正在进行中的 MIMO 操作，请稍后再试。",
+    "mimo.error": "服务读取失败，请稍后重试。",
+    "mimo.profileChanged": "检测到档案、活动版本或服务器角色信息已发生变化，本次绑定已自动取消，请重新发起。",
+    "mimo.alreadyBound": "当前活动已绑定您的角色 UID {uid}（服务器：{server}），无需重复绑定。",
+    "mimo.otherBound": "当前 MIMO 活动已绑定其他角色，本功能不提供覆盖绑定，请前往 HoYoLAB 官方页面进行管理。",
+    "mimo.unknownOutcome": "提交绑定请求后网络结果不明，系统不会自动重试。请先发送 #原神MIMO 查询当前绑定状态，避免重复操作。"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

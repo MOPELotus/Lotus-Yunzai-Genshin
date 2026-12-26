@@ -98,3 +98,8 @@ Lolomi 固定采用点推进至 [`b4a4080105484295c455fbe70356082d3108ca9d`](htt
 ### 七圣战绩
 
 BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965edb03e057e97bcd8b74e25b6ef8](https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965edb03e057e97bcd8b74e25b6ef8)，MIT）：仅参考其官方接口路径与公开响应字段；原生业务逻辑与 Skia 卡片由本项目独立实现，尚未进行真实账号联调。
+
+
+### MIMO
+
+本功能协议参考自 MIT 协议开源项目 seriaati/genshin.py，固定提交为 3ea001fa140216c873b4b426e965705e78b62c6d（实际功能提交 cb88c3450e9f3ffb770b26c623ed11f29ce540e2），涉及文件包括 hoyolab.py、routes.py、models/hoyolab/mimo.py 与 record.py，沿用宿主已保留的 [genshin.py 许可](../../packages/hoyo-client/LICENSE-genshin-py)。实际仅采用原神国际服 HoYoLAB Traveling Mimo / Hilichurl's Workshop 服务器列表读取、本人角色查询及显式账号绑定协议，复用已有已验证本人国际服活动 LToken Cookie，通过正常 HTTPS 通信且不实现新签名。未采用任务领奖、商店兑换或购买相关协议，也不修改普通原神已选角色。验证方面，公共服务器列表 GET 接口已实测返回 200（retcode 0）且四个服务器获取成功；账号状态与选服逻辑已通过 fixture 验证，本轮未执行真实账号绑定写入。

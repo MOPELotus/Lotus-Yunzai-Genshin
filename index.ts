@@ -73,6 +73,7 @@ import { createTeamDamageQuery } from "./panel/team-damage.ts";
 import { matchesTeamDamage } from "./panel/team-damage-command.ts";
 import { createSevenSaintsDeckQuery, matchSevenSaintsCollection, matchSevenSaintsDecks } from "./panel/seven-saints-decks.ts";
 import { createSevenSaintsBattleQuery, matchSevenSaintsBattle } from "./panel/seven-saints-battle.ts";
+import { createGenshinMimoCommand, matchGenshinMimo } from "./mimo-command.ts";
 import { readPanelTheme } from "./panel/theme.ts";
 import { fileURLToPath } from "node:url";
 import { gameCommandProfileId, createProfileStore, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
@@ -234,6 +235,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const monthlyStatistics = createGenshinStatisticsQuery(profiles, client, monthlyArchive, signal);
   const sevenSaintsDecks = createSevenSaintsDeckQuery(profiles, client, signal);
   const sevenSaintsBattle = createSevenSaintsBattleQuery(profiles, client, signal);
+  const mimo = createGenshinMimoCommand(profiles, signal);
   const panelArchive = createGenshinPanelArchive(lockFile, privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", scopedOwner: profileScope } : undefined);
   const exportPanel = createGenshinPanelExport(profiles, panelArchive, signal, readPanelTheme);
   const signedLegacyExport = profileScope ? createGenshinSignedPanelExport(panelArchive, signal, readPanelTheme, { readOwnedLegacy: createGenshinLegacyPanelReader() }) : undefined;
@@ -466,6 +468,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
       if (matchSevenSaintsCollection(message)) return [$t("index.text_12c07f1a34")];
       if (matchSevenSaintsDecks(message)) return [$t("index.text_64ed1003b7")];
       if (matchSevenSaintsBattle(message)) return [$t("panel.seven-saints-battle.title")];
+      if (matchGenshinMimo(message)) return ["MIMO"];
       if (matchesTeamDamage(message)) return [$t("index.text_9d41e63acf")];
       if (matchGenshinTalentRefresh(message)) return [$t("index.text_5131435b74")];
       if (panelImageCommand(message)) return [$t("index.text_9dc1cfb9d1")];
@@ -544,6 +547,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
       if (sevenSaints) return sevenSaintsDecks(sevenSaints, context);
       const sevenSaintsRecord = matchSevenSaintsBattle(context.normalizedMessage);
       if (sevenSaintsRecord) return sevenSaintsBattle(sevenSaintsRecord, context);
+      const mimoCommand = matchGenshinMimo(context.normalizedMessage);
+      if (mimoCommand) return mimo(mimoCommand, context);
       if (matchesTeamDamage(context.normalizedMessage)) return teamDamage(context.normalizedMessage, context);
       const talent = matchGenshinTalentRefresh(context.normalizedMessage);
       if (talent) return refreshTalent(talent, context);
