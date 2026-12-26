@@ -39,7 +39,7 @@ for (const [element, id] of Object.entries(travelerEnhancedProudSkillIds)) {
     expect(row?.buffs.some(value => value.includes("15"))).toBe(true);
     expect(row?.buffs.some(value => value.startsWith("触发条件："))).toBe(true);
     expect(row?.buffs.some(value => value === label("attributeAssumptions"))).toBe(true);
-    const ordinary = active.rows.filter(row => !row.buffs.some(value => value.includes("15秒")));
+    const ordinary = active.rows.filter(row => !row.buffs.some(value => value.startsWith("触发条件：")));
     for (const ids of [undefined, [], [2_000_000_000], [element === "cryo" ? 75101 : 85101]]) {
       const inactive = success(await estimatePanelDamage(traveler(element, ids), theme, undefined, 90, { includeComparison: false }));
       expect(inactive.rows.some(row => row.title === expected)).toBe(false);

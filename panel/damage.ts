@@ -1,12 +1,13 @@
 import {resolveArtifactEffects,resolveWeaponEffects,normalizeModifierFields,reactionModifierAliases} from './calculation/equipment.ts';
 import {calculationSceneKey} from './calculation/scenes.ts';
+import {projectElementalBuffs, type GenshinElement} from './calculation/elemental-buffs.ts';
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import type { TrialTitleMode } from "../../../lib/panel-trial-display.ts";
 import DmgAttr from "./miao/damage/DmgAttr.ts";
 import DmgCalc from "./miao/damage/DmgCalc.ts";
-import type { CharacterRule, RefinementLevels } from "./miao/damage/rule-types.ts";
+import type { CharacterRule, RefinementLevels, RuleBuff, RuleHitElement } from "./miao/damage/rule-types.ts";
 import { resolveTravelerEnhancedRule, type TravelerEnhancedLabels } from "./traveler-enhanced-rules.ts";
 import { Meta as damageAttributes } from "./miao/damage/compat.ts";
 import artifactSource from "./miao/damage/artifact-rules.ts";
@@ -37,6 +38,7 @@ interface Buff {
   mastery?: string;
   refine?: Record<string, readonly number[]>;
   buffCount?: number;
+  readonly elementalSource?: RuleBuff["elementalSource"];
 }
 
 type Context = Readonly<Record<string, unknown>>;
@@ -51,6 +53,7 @@ interface Formula {
   readonly isStatic?: boolean;
   readonly enhancedProudSkillId?: number;
   readonly enhancedNotice?: string;
+  readonly hitElement?: RuleHitElement;
 }
 interface Rule {
   readonly createdBy?: string;
@@ -90,6 +93,7 @@ const travelerEnhancedLabels: TravelerEnhancedLabels = {
   cryoCharged: $t("panel.traveler-enhanced.cryoCharged"),
   cryoStellarSwirl: $t("panel.traveler-enhanced.cryoStellarSwirl"),
   assumeAnemo: $t("panel.traveler-enhanced.assumeAnemo"),
+  assumeAnemoSwordwind: $t("panel.traveler-enhanced.assumeAnemoSwordwind"),
   assumeGeo: $t("panel.traveler-enhanced.assumeGeo"),
   assumeElectro: $t("panel.traveler-enhanced.assumeElectro"),
   assumeDendro: $t("panel.traveler-enhanced.assumeDendro"),
@@ -227,7 +231,8 @@ function equipment(avatar: PanelAvatar, isolated = false, unified = false) {
       const buffsForSet = unified ? resolveArtifactEffects(name,number,fallback)
         : isolated ? nativeArtifactEffects(name, number) as readonly Buff[] : fallback;
       for (const row of buffsForSet) {
-        buffs.push({ ...row, title: row.isStatic ? row.title : `${name}${number}：${row.title}` });
+        buffs.push({ ...row, elementalSource: { kind: "artifact", name, tier: number },
+          title: row.isStatic ? row.title : `${name}${number}：${row.title}` });
       }
     }
   }
@@ -400,15 +405,24 @@ async function panelInputs(avatar: PanelAvatar, theme: PanelTheme, engine?: Dama
   }
   const modifierAliases=unified&&!selected?reactionModifierAliases:undefined;
   const roleBuffs=modifierAliases?(rule.buffs??[]).map(buff=>typeof buff==='string'?buff:normalizeModifierFields(buff)):rule.buffs??[];
-  const allBuffs = [...roleBuffs, ...dynamicWeapon, ...nativeGear.buffs];
+  const allBuffs = [...roleBuffs.map(buff => typeof buff === "string" ? buff
+    : { ...buff, elementalSource: { kind: "character" as const, name } }),
+    ...dynamicWeapon.map(buff => ({ ...buff, elementalSource: { kind: "weapon" as const, name: weapon.name } })),
+    ...nativeGear.buffs];
   const staticSets = Object.entries(gear.pieces).flatMap(([set, count]) => (count === 4 ? [2, 4] : [2]).flatMap(size => {
     const effects = selectEngine ? nativeArtifactEffects(set, size) as readonly Buff[] : [];
     return unified ? resolveArtifactEffects(set,size,list(sets[set]?.[size])) : effects.length ? effects : Object.hasOwn(sets, set) ? list(sets[set]?.[size]) : [];
   }));
   // Production's Lolomi reads the Miao panel's static numbers, then adds its own dynamic rules.
-  const starting = readInitial(avatar, tables.detail, tables.weapon,
-    [...inherited?.buffs ?? [], ...staticWeapon, ...staticSets].filter((item): item is Buff => typeof item !== "string"), gear);
-  return { cons, rule, tables, gear, weapon, allBuffs, starting, native, catalog, usesNativeRule: !!selected, modifierAliases };
+  const staticBuffs = [...inherited?.buffs ?? [], ...staticWeapon, ...staticSets]
+    .filter((item): item is Buff => typeof item !== "string");
+  const starting = readInitial(avatar, tables.detail, tables.weapon, staticBuffs, gear);
+  const hitElements = new Set(rule.details.flatMap(detail =>
+    typeof detail !== "function" && detail.hitElement ? [detail.hitElement] : []));
+  const elementalStarting = new Map([...hitElements].map(element => [element,
+    readInitial({ ...avatar, elem: element }, tables.detail, tables.weapon, staticBuffs, gear)]));
+  return { cons, rule, tables, gear, weapon, allBuffs, starting, elementalStarting,
+    native, catalog, usesNativeRule: !!selected, modifierAliases };
 }
 
 export async function readOriginalPanelNumbers(avatar: PanelAvatar, theme: PanelTheme, { sourceOnly = false } = {}) {
@@ -562,7 +576,7 @@ export async function estimateTrialDamage(original: PanelAvatar, avatar: PanelAv
 
 function prepareCalculationContext(avatar: PanelAvatar, theme: PanelTheme, inputs: Awaited<ReturnType<typeof panelInputs>>,
   displayedTalent: DisplayedTalentLevels | undefined, enemyLevel: number) {
-  const {cons,rule,tables,gear,weapon,allBuffs,starting,native,catalog,usesNativeRule,modifierAliases}=inputs;
+  const {cons,rule,tables,gear,weapon,allBuffs,starting,elementalStarting,native,catalog,usesNativeRule,modifierAliases}=inputs;
   const talentData = native && catalog ? catalog.detail : tables.detail;
   const archiveMeta = object(theme.characters[avatar.id]);
   const talent = talents(avatar, talentData, archiveMeta, displayedTalent, !!native);
@@ -570,18 +584,39 @@ function prepareCalculationContext(avatar: PanelAvatar, theme: PanelTheme, input
   const attributes = native ? nativeAttr as unknown as typeof DmgAttr : DmgAttr;
   const getDamage = native ? nativeCalc.getDmgFn : usesNativeRule ? miaoWithNativeRule : DmgCalc.getDmgFn;
   const originalAttr = attributes.getAttr({ originalAttr: undefined, attr: starting, weapon, char: character, game: "gs" });
+  const elementalOriginal = new Map([...elementalStarting].map(([element, initial]) => {
+    const projected = attributes.getAttr({ originalAttr, game: "gs" });
+    const target = attributes.getAttr({ attr: initial, weapon, char: character, game: "gs" });
+    // Only elemental bonus changes. Character identity, weapon branches and all
+    // other static attributes still belong to the original Anemo traveler.
+    projected.dmg = target.dmg;
+    const staticDamage: { plus: number; pct: number } = { pct: 0, ...target.staticAttr.dmg };
+    projected.staticAttr = { ...projected.staticAttr, dmg: staticDamage };
+    return [element, projected] as const;
+  }));
   const base = { characterName: avatar.name, level: avatar.level, cons, talent, trees: {}, weapon };
   const defaults = typeof rule.defParams === "function" ? rule.defParams(base) : rule.defParams;
   const defaultIdx = typeof rule.defDmgIdx === "function" ? rule.defDmgIdx(base) : rule.defDmgIdx;
   const defaultKey = typeof rule.defDmgKey === "function" ? rule.defDmgKey(base) : rule.defDmgKey;
-  function calc(params: Json = {}, skill = "", incAttr = "", reduceAttr = "", meta = base) {
-    const buffs = normalBuffs(allBuffs);
-    const result = attributes.calcAttr({ originalAttr, buffs, artis: gear.pieces, meta, params, talent: skill, incAttr, reduceAttr, game: "gs" });
+  function calc(params: Json = {}, skill = "", incAttr = "", reduceAttr = "", meta = base, hitElement?: RuleHitElement) {
+    const normal = normalBuffs(allBuffs);
+    const buffs = hitElement ? projectElementalBuffs(normal, {
+      ownerElement: avatar.elem as GenshinElement, hitElement, params,
+    }) : normal;
+    const source = hitElement ? elementalOriginal.get(hitElement) : originalAttr;
+    if (!source) throw new TypeError("elemental-hit-missing-static-attributes");
+    const result = attributes.calcAttr({ originalAttr: source, buffs, artis: gear.pieces, meta, params, talent: skill, incAttr, reduceAttr, game: "gs" });
+    if (hitElement) {
+      // The projection has already selected the matching elemental reductions.
+      // Ordinary direct hits read kx; do not invoke coloringDmg's mixed pool.
+      result.attr.kx += result.attr.fykx;
+      result.attr.fykx = 0;
+    }
     const ds = { ...attributes.getDs(result.attr, meta, params), ...{ talent: meta.talent, artis: gear.pieces } };
     return { ...result, ds };
   }
   function calculate(formula: Formula, params: Json, inc = "", reduce = "", meta = base, level = enemyLevel) {
-    const { ds, attr, msg } = calc(params, formula.talent, inc, reduce, meta);
+    const { ds, attr, msg } = calc(params, formula.talent, inc, reduce, meta, formula.hitElement);
     if (!formula.dmg || (formula.check && !formula.check(ds))) return;
     const hit = getDamage({ ds, attr, level: avatar.level, enemyLv: level, showDetail: false, game: "gs", params, reactionModifiers:modifierAliases });
     const result = object(formula.dmg(ds, hit as ReturnType<typeof DmgCalc.getDmgFn>));

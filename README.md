@@ -54,3 +54,5 @@ QQBot 幽境群榜需要在当前会话显式授权，并在确认消息实际�
 支持国际服 HoYoLAB 活动服务器、状态查询及可信私聊 5 分钟一次性确认的显式绑定（不覆盖已绑定其他 UID，不改变常规角色）。目前公共服务器 GET 已获真实 200 响应，绑定功能仅通过离线 fixture 验证、尚未真实写入，详细帮助见 [帮助站点](https://www.lotusshared.cn/yunzai/)。
 
 旅行者面板按当前元素已解锁的增强被动显示强化重击，并列出触发条件与单次估算值。普通技能和默认排行仍可使用。详见[主仓面板使用说明](https://github.com/MOPELotus/Lotus-Yunzai/blob/main/docs/user/panels.md)。
+
+使用现有伤害面板命令即可分别查看风旅行者强化重击和四种附加剑风的估算值，计算条件见[面板使用说明](https://github.com/MOPELotus/Lotus-Yunzai/blob/main/docs/user/panels.md)。

@@ -3103,7 +3103,7 @@
     "pay-log-v2.price-source": "参考价整理自历史公开资料，非实时商店报价",
     "pay-log-v2.price-archive": "当前采用 {date} 历史旧价资料，非当前商店报价",
     "pay-log-v2.compare-footer": "统一按本次参考汇率换算，非购买日汇率，不可用于推断实际扣款；参考价可能因平台、税费及折扣变化",
-    "panel.traveler-enhanced.anemoCharged": "风旋强化重击（每段额外60%攻击）",
+    "panel.traveler-enhanced.anemoCharged": "风旋强化重击（两段）",
     "panel.traveler-enhanced.anemoPyro": "风旋附加火元素剑风（单次）",
     "panel.traveler-enhanced.anemoHydro": "风旋附加水元素剑风（单次）",
     "panel.traveler-enhanced.anemoElectro": "风旋附加雷元素剑风（单次）",
@@ -3118,7 +3118,7 @@
     "panel.traveler-enhanced.hydroHeal": "水狱低生命命中治疗（单次）",
     "panel.traveler-enhanced.pyroCharged": "火噬强化重击（夜魂性质）",
     "panel.traveler-enhanced.cryoCharged": "冰凝普通冰元素强化重击",
-    "panel.traveler-enhanced.assumeAnemo": "至少两种元素的晨风之刃就绪，重击两段均命中。不计附加剑风，冷却15秒，不模拟循环。",
+    "panel.traveler-enhanced.assumeAnemo": "强化本体需至少2种元素晨风之刃，两段重击均命中且各+60%攻击，冷却15秒单次估算；附加剑风分列不合计。",
     "panel.traveler-enhanced.assumeGeo": "两段命中：3层古岩重击估算；15秒CD，不模拟叠层与循环。",
     "panel.traveler-enhanced.assumeElectro": "两段命中：3层万雷重击估算；3秒落雷单列，15秒CD，不模拟循环。",
     "panel.traveler-enhanced.assumeDendro": "两段命中：3层兰草重击估算；4/8秒莲台单次单列，15秒CD，不模拟循环。",
@@ -3127,7 +3127,8 @@
     "panel.traveler-enhanced.assumeCryo": "3层凝冰之刃就绪，重击两段均命中，每段额外计入140%攻击力。普通冰伤、辉映星超导、辉映星扩散互不叠加。星扩散按既有模型的高档系数3估算。冷却15秒，不模拟循环。",
     "panel.traveler-enhanced.conditionNote": "触发条件：{condition}",
     "panel.traveler-enhanced.attributeAssumptions": "属性假设：任务永久属性和元素共鸣属性沿用原有估值。增强被动列表不提供各元素共鸣历史。",
-    "panel.traveler-enhanced.cryoStellarSwirl": "冰凝·辉映星扩散（两段）"
+    "panel.traveler-enhanced.cryoStellarSwirl": "冰凝·辉映星扩散（两段）",
+    "panel.traveler-enhanced.assumeAnemoSwordwind": "至少2种元素晨风之刃就绪，每行按50%攻击力估算单次重击伤害。假设目标有对应元素附着且已扩散，颜色不代表实时状态。冷却15秒，不默认六命Q减抗或四色齐发，不模拟循环。"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

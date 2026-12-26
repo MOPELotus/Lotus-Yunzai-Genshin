@@ -58,11 +58,12 @@ export interface CalculationScenario {
  readonly dmg?:Function;
  readonly check?:Function;
  readonly cons?:number;
+ readonly hitElement?:string;
 }
 export function calculationSceneKey(formula:CalculationScenario,params:Readonly<Record<string,unknown>>,environment?:unknown){
  if(!formula.dmg)return;
  const expression=expressionIdentity(formula.dmg);if(!expression)return;
  const condition=formula.check?expressionIdentity(formula.check):'';
  if(formula.check&&!condition)return;
- try{return JSON.stringify([expression,condition,formula.cons??0,canonical(params),canonical(environment,new Set(),true)]);}catch{return undefined;}
+ try{return JSON.stringify([expression,condition,formula.cons??0,formula.hitElement??'',canonical(params),canonical(environment,new Set(),true)]);}catch{return undefined;}
 }

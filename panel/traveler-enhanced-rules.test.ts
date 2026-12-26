@@ -10,7 +10,7 @@ import { resolveTravelerEnhancedRule, travelerEnhancedProudSkillIds, unimplement
 
 const labelKeys = ["anemoCharged", "anemoPyro", "anemoHydro", "anemoElectro", "anemoCryo", "geoCharged", "electroCharged",
   "electroAftershock", "dendroCharged", "dendroLotus", "hydroChargedHigh", "hydroChargedLow", "hydroHeal", "pyroCharged",
-  "cryoCharged", "cryoStellarSwirl", "assumeAnemo", "assumeGeo", "assumeElectro", "assumeDendro", "assumeHydro", "assumePyro", "assumeCryo"] as const;
+  "cryoCharged", "cryoStellarSwirl", "assumeAnemo", "assumeAnemoSwordwind", "assumeGeo", "assumeElectro", "assumeDendro", "assumeHydro", "assumePyro", "assumeCryo"] as const;
 const labels = Object.fromEntries(labelKeys.map(key => [key, key])) as TravelerEnhancedLabels;
 type Element = keyof typeof travelerEnhancedProudSkillIds;
 const elements = Object.keys(travelerEnhancedProudSkillIds) as Element[];
@@ -229,8 +229,82 @@ test("enhanced Cryo stellar-swirl charge is a separate two-hit Miao scenario and
   }
 });
 
-test("unresolved foreign-element Anemo sword winds are explicitly omitted", () => {
+const swordWindRows = [["anemoPyro", "pyro"], ["anemoHydro", "hydro"], ["anemoElectro", "electro"], ["anemoCryo", "cryo"]] as const;
+
+test("four Anemo sword winds require the reported Wind enhancement and remain independent single-hit scenarios", () => {
+  const original = inherited("anemo");
+  expect(unimplementedTravelerEnhancedRows).toEqual([]);
+  for (const id of [10000005, 10000007]) {
+    const rule = resolveTravelerEnhancedRule(source("anemo", id), original, labels);
+    expect(rule.details).toHaveLength(original.details.length + 5);
+    for (const [key, hitElement] of swordWindRows) {
+      const definition = row(rule, key);
+      expect(definition.enhancedProudSkillId).toBe(75101);
+      expect(definition.enhancedNotice).toBe(labels.assumeAnemoSwordwind);
+      expect(definition.hitElement).toBe(hitElement);
+      expect(definition.params).toEqual({ targetAura: hitElement, swirledElement: hitElement, absorbedElement: hitElement,
+        reactionElements: ["anemo", hitElement] });
+    }
+    expect(rule.defDmgIdx).toBe(original.defDmgIdx);
+    expect(rule.buffs).toBe(original.buffs);
+  }
+  for (const avatar of [{ ...source("anemo"), enhancedProudSkillList: undefined }, source("anemo", 10000007, []),
+    source("anemo", 10000007, [999999]), source("anemo", 10000007, [85101]), source("anemo", 20000000),
+    source("anemo", 10000089), { ...source("anemo"), elem: "cryo" }]) {
+    const rule = resolveTravelerEnhancedRule(avatar, original, labels);
+    for (const [key] of swordWindRows) expect(rule.details.some(detail => typeof detail !== "function" && detail.title === key)).toBe(false);
+  }
+});
+
+test("each projected sword wind is exactly one 50-percent charged direct hit without reaction or owner-mode mutation", () => {
   const rule = resolveTravelerEnhancedRule(source("anemo"), inherited("anemo"), labels);
-  expect(unimplementedTravelerEnhancedRows).toEqual(["anemoPyro", "anemoHydro", "anemoElectro", "anemoCryo"]);
-  for (const key of unimplementedTravelerEnhancedRows) expect(rule.details.some(detail => typeof detail !== "function" && detail.title === key)).toBe(false);
+  for (const [key] of swordWindRows) {
+    const definition = row(rule, key);
+    const { ds, scope } = fixture("anemo");
+    const sourceParams = definition.params;
+    const params = (typeof sourceParams === "function" ? sourceParams(ds) : sourceParams) ?? {};
+    const beforeParams = JSON.stringify(params), beforeElement = ds.element;
+    const calculator = MiaoCalc.getDmgFn(scope).withParams(params);
+    const calls: unknown[][] = [];
+    const traced = new Proxy(calculator, { apply(target, receiver, args) {
+      calls.push(args);
+      return Reflect.apply(target, receiver, args);
+    } });
+    const actual = readDamageResult(definition.dmg!({ ...ds, params }, traced));
+    expect(calls).toEqual([[50, "a2"]]);
+    const multiplier = (1 + 0.25 + 0.4) * 0.9 * 190 / 393;
+    expect(actual.avg).toBeCloseTo((1000 * 0.5 + 123) * multiplier * 1.5, 8);
+    expect(actual.dmg).toBeCloseTo((1000 * 0.5 + 123) * multiplier * 2, 8);
+    const highMastery = calculator.withAttr({ mastery: AttributeValue.create({ base: 1000 }) });
+    expect(readDamageResult(definition.dmg!({ ...ds, params }, highMastery))).toEqual(actual);
+    expect(ds.element).toBe(beforeElement);
+    expect(ds.element).toBe("风");
+    expect(JSON.stringify(params)).toBe(beforeParams);
+    expect(params.q).toBeUndefined();
+    expect(params.crystalElement).toBeUndefined();
+    expect(params.Stellar).toBeUndefined();
+    expect(params.Nightsoul).toBeUndefined();
+  }
+});
+
+test("colored sword-wind parameters are distinct and do not leak into the Wind body or another element's modes", () => {
+  const rule = resolveTravelerEnhancedRule(source("anemo"), inherited("anemo"), labels);
+  const { ds, calculator } = fixture("anemo");
+  const body = row(rule, "anemoCharged");
+  const bodyBefore = readDamageResult(body.dmg!(ds, calculator));
+  const params = swordWindRows.map(([key]) => row(rule, key).params);
+  expect(new Set(params).size).toBe(4);
+  for (const [key] of swordWindRows) {
+    const definition = row(rule, key), sourceParams = definition.params;
+    const scenario = (typeof sourceParams === "function" ? sourceParams(ds) : sourceParams) ?? {};
+    const before = JSON.stringify(scenario);
+    definition.dmg!({ ...ds, params: scenario }, calculator.withParams(scenario));
+    expect(JSON.stringify(scenario)).toBe(before);
+    expect(readDamageResult(body.dmg!(ds, calculator))).toEqual(bodyBefore);
+  }
+  expect(body.params).toBeUndefined();
+  expect(body.hitElement).toBeUndefined();
+  expect(body.enhancedNotice).toBe(labels.assumeAnemo);
+  const cryo = resolveTravelerEnhancedRule(source("cryo"), inherited("cryo"), labels);
+  for (const [key] of swordWindRows) expect(cryo.details.some(detail => typeof detail !== "function" && detail.title === key)).toBe(false);
 });

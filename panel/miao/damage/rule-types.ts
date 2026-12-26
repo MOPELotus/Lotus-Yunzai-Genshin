@@ -49,7 +49,10 @@ export interface RuleBuff {
   buffCount?: number;
   tree?: string | number;
   passive?: number;
+  readonly elementalSource?: { readonly kind: "weapon" | "artifact" | "character"; readonly name: string; readonly tier?: number };
 }
+
+export type RuleHitElement = "pyro" | "hydro" | "electro" | "cryo";
 
 export interface RuleFormula {
   readonly [key: string]: unknown;
@@ -63,6 +66,7 @@ export interface RuleFormula {
   readonly isStatic?: boolean;
   readonly enhancedProudSkillId?: number;
   readonly enhancedNotice?: string;
+  readonly hitElement?: RuleHitElement;
 }
 
 export type RuleDetail = RuleFormula | ((context: RuleContext) => RuleFormula);

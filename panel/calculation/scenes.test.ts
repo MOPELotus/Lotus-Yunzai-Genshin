@@ -8,6 +8,8 @@ test('scene identity ignores unused arguments and title wording, preserves assum
  const second={dmg:({talent,attr}:any,dmg:any)=>dmg(talent.e["技能伤害"],"e")};
  expect(calculationSceneKey(first,{})).toBe(calculationSceneKey(second,{}));
  expect(calculationSceneKey(first,{})).not.toBe(calculationSceneKey(second,{q:true}));
+ expect(calculationSceneKey({...first,hitElement:'pyro'},{})).not.toBe(calculationSceneKey({...second,hitElement:'hydro'},{}));
+ expect(calculationSceneKey({...first,hitElement:'cryo'},{})).toBe(calculationSceneKey({...second,hitElement:'cryo'},{}));
  expect(calculationSceneKey(first,{team:['a','b']})).not.toBe(calculationSceneKey(second,{team:['b','a']}));
  const cycle:any={};cycle.self=cycle;
  expect(calculationSceneKey(first,cycle)).toBeUndefined();

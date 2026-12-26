@@ -11,7 +11,7 @@ export type TravelerEnhancedLabels = Readonly<Record<
   "anemoCharged" | "anemoPyro" | "anemoHydro" | "anemoElectro" | "anemoCryo" | "geoCharged" |
   "electroCharged" | "electroAftershock" | "dendroCharged" | "dendroLotus" | "hydroChargedHigh" |
   "hydroChargedLow" | "hydroHeal" | "pyroCharged" | "cryoCharged" | "cryoStellarSwirl" |
-  "assumeAnemo" | "assumeGeo" | "assumeElectro" | "assumeDendro" | "assumeHydro" | "assumePyro" | "assumeCryo", string>>;
+  "assumeAnemo" | "assumeAnemoSwordwind" | "assumeGeo" | "assumeElectro" | "assumeDendro" | "assumeHydro" | "assumePyro" | "assumeCryo", string>>;
 
 // Independently expressed numeric facts. Mapping/ability evidence is pinned to
 // AnimeGameData 660786898272e87b5c80560aa4b1e0f6b7cd908c. The common resonance
@@ -34,9 +34,8 @@ const boyChargedHits: readonly (readonly [number, number])[] = [
 ];
 const sourceRules = new WeakMap<CharacterRule, CharacterRule>();
 
-export const unimplementedTravelerEnhancedRows = Object.freeze([
-  "anemoPyro", "anemoHydro", "anemoElectro", "anemoCryo",
-] as const);
+// Compatibility export for callers that inspected the initial limited rollout.
+export const unimplementedTravelerEnhancedRows = Object.freeze([] as const);
 
 function activeEnhancedId(avatar: Avatar) {
   if (avatar.id !== 10000005 && avatar.id !== 10000007) return;
@@ -116,6 +115,17 @@ export function resolveTravelerEnhancedRule<T extends CharacterRule>(avatar: Ava
     const mainKey = ({ anemo: "anemoCharged", geo: "geoCharged", electro: "electroCharged", dendro: "dendroCharged",
       hydro: "hydroChargedLow", pyro: "pyroCharged", cryo: "cryoCharged" } as const)[element];
     details.push(row(mainKey, charged(avatar.id, bonusPerHit[element], element === "pyro" ? "a2,nightsoul" : "a2")));
+    if (element === "anemo") {
+      // A consumed elemental blade produces one separate charged-attack hit.
+      // The caller projects the hit's elemental attributes while preserving
+      // the Traveler's own Wind identity and the explicit scenario conditions.
+      for (const [key, hitElement] of [["anemoPyro", "pyro"], ["anemoHydro", "hydro"],
+        ["anemoElectro", "electro"], ["anemoCryo", "cryo"]] as const) {
+        details.push({ ...row(key, (_context, calculator) => calculator(50, "a2"),
+          { targetAura: hitElement, swirledElement: hitElement, absorbedElement: hitElement, reactionElements: ["anemo", hitElement] }),
+          hitElement, enhancedNotice: labels.assumeAnemoSwordwind });
+      }
+    }
     if (element === "electro") details.push(row("electroAftershock", (_context, calculator) => calculator(200, "a2")));
     if (element === "dendro") details.push(row("dendroLotus", (_context, calculator) => calculator(120, "a2")));
     if (element === "hydro") {
