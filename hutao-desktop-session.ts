@@ -70,7 +70,7 @@ export function createHutaoDesktopSessions(client: Client, store: HutaoDesktopSe
       return { state: next, result: next };
     });
   }
-  function session(tokens: HutaoDesktopTokens, subject: string, identity: string, id = randomUUID(), issuedAt = now()): Session {
+  function session(tokens: HutaoDesktopTokens, subject: string, identity: string, id: string = randomUUID(), issuedAt = now()): Session {
     return { id, subject, identity, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken,
       expiresAt: issuedAt + tokens.expiresIn * 1000 };
   }

@@ -239,7 +239,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const monthlyStatistics = createGenshinStatisticsQuery(profiles, client, monthlyArchive, signal);
   const sevenSaintsDecks = createSevenSaintsDeckQuery(profiles, client, signal);
   const sevenSaintsBattle = createSevenSaintsBattleQuery(profiles, client, signal);
-  const mimo = createGenshinMimoCommand(profiles, signal);
+  const mimo = createGenshinMimoCommand(profiles, signal, { transport: hoyoTransport });
   const panelArchive = createGenshinPanelArchive(lockFile, privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", scopedOwner: profileScope } : undefined);
   const exportPanel = createGenshinPanelExport(profiles, panelArchive, signal, readPanelTheme);
   const signedLegacyExport = profileScope ? createGenshinSignedPanelExport(panelArchive, signal, readPanelTheme, { readOwnedLegacy: createGenshinLegacyPanelReader() }) : undefined;
@@ -251,7 +251,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const panelImages = createPanelImageCommands(lockFile, signal);
   const changeDamageSettings = createDamageSettingsCommand(signal);
   const personalRecord = createPersonalRecordQuery(profiles, client, lockFile, signal, { qFace: roleQFace });
-  const payLog = createGenshinPayLogCommand(profiles, signal, { lockFile, ...(profileScope ? { directory: privatePath("", "pay-log-legacy"), activeDirectory: privatePath("", "pay-log"), scopedOwner: profileScope } : {}) });
+  const payLog = createGenshinPayLogCommand(profiles, signal, { lockFile, transport: hoyoTransport, ...(profileScope ? { directory: privatePath("", "pay-log-legacy"), activeDirectory: privatePath("", "pay-log"), scopedOwner: profileScope } : {}) });
   const birthdayPhoto = createGenshinBirthdayPhotoCommand(profiles, client, signal);
   const equippedWeapons = createWeaponListQuery(profiles, client, signal);
   const personalChallenge = createPersonalChallengeQuery(profiles, client, signal);

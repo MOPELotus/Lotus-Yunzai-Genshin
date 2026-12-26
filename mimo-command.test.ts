@@ -98,6 +98,25 @@ test("group, delegated and missing private sessions cannot read account state or
   } finally { await f.close(); }
 });
 
+test("a mixed profile reads its verified overseas account while preserving the ordinary selected domestic role", async () => {
+  const f = await fixture(), api = fakeApi(), context = privateContext();
+  try {
+    const mixed = profile(1);
+    mixed.account.current_uid.gs = "100123456";
+    mixed.account.game_roles.gs = [{ uid: "100123456", region: "cn_gf01", game_biz: "hk4e_cn" }];
+    await writeFile(join(f.directory, "42.yaml"), Bun.YAML.stringify(mixed));
+    const before = await readFile(join(f.directory, "42.yaml"));
+    const run = createGenshinMimoCommand(f.profiles, new AbortController().signal, { transport: api.transport });
+    expect(await run(matchGenshinMimo("#原神MIMO")!, context)).toContain("12");
+    const prepared = await run(matchGenshinMimo("#原神MIMO绑定 os_usa")!, context);
+    expect(prepared).toContain(targetUid);
+    expect(codeFrom(prepared)).toHaveLength(12);
+    expect((await f.profiles.savedRole("42", 1, "gs")).uid).toBe("100123456");
+    expect(await readFile(join(f.directory, "42.yaml"))).toEqual(before);
+    expect(api.writes).toBe(0);
+  } finally { await f.close(); }
+});
+
 test("confirmation expires after five minutes and profile revision changes cancel the pending write", async () => {
   const f = await fixture(), api = fakeApi(), context = privateContext();
   let clock = 1000;
@@ -144,6 +163,7 @@ test("busy calls preserve the first operation lock until its pending read comple
     const first = query();
     await started;
     expect(await query()).toContain("进行中");
+    expect(await run(matchGenshinMimo("#原神MIMO 档案2")!, context)).toContain("进行中");
     expect(await query()).toContain("进行中");
     expect(api.reads).toBe(1);
     release();

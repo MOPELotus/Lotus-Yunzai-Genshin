@@ -78,7 +78,8 @@ test("owned challenge query selects available period, rejects delegation and sup
   const query = createSevenSaintsBattleQuery(store, client, new AbortController().signal, { async render(model) {
     expect(model.title).toContain("26年12月上"); expect(model.rows.join(" ")).toContain("5");
     if (mutate) await writeFile(file, profile("100000002"));
-    return { png: Buffer.from("fixture"), engine: { renderer: "GPU" as const, device: "fixture" } };
+    return { png: Buffer.from("fixture"), engine: { renderer: "GPU" as const, api: "Vulkan" as const,
+      device: "fixture", msaa: [0], threads: 1, textContrast: 0, textGamma: 1.4 } };
   } });
   const context = { user_id: 42, message_type: "private", reply: () => true };
   expect(await query(matchSevenSaintsBattle("#七圣胜冠之试")!, { ...context, isDelegated: true })).toContain("本人");

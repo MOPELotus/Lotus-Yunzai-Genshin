@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { gameCommandProfileId, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
+import { gameCommandProfileId, MAX_PROFILE_ID, ProfileError, type createProfileStore } from "@lotus-yunzai/account";
 import { createTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 import {
@@ -8,7 +8,6 @@ import {
   type HoYoLabMimoRole, type HoYoLabMimoState,
 } from "../../packages/hoyo-client/hoyolab-mimo.ts";
 import type { HoyoTransport } from "../../packages/hoyo-client/credentials.ts";
-import { ownedGenshinRole, type GenshinRoleProfiles } from "./owned-role.ts";
 import { genshinCommandOwner, genshinScope, genshinScopedSignal, genshinSessionKey, type GenshinScopedContext } from "./scoped-context.ts";
 
 const $t = createTranslator("genshin", messageCatalog.messages);
@@ -33,11 +32,18 @@ interface Pending {
   readonly role: HoYoLabMimoRole; readonly state: HoYoLabMimoState;
 }
 
-export function createGenshinMimoCommand(profiles: GenshinRoleProfiles, lifecycle: AbortSignal,
+export function createGenshinMimoCommand(profiles: Pick<ReturnType<typeof createProfileStore>, "requestContexts">, lifecycle: AbortSignal,
   { transport = fetch, now = Date.now }: { readonly transport?: HoyoTransport; readonly now?: () => number } = {}) {
   const pending = new Map<string, Pending>(), active = new Set<string>();
   const privateSessions = new WeakMap<AbortSignal, string>();
   lifecycle.addEventListener("abort", () => pending.clear(), { once: true });
+  async function readAccount(owner: string, profileId: number) {
+    const sources = await profiles.requestContexts(owner, profileId, ["gs"]);
+    const source = sources.find(item => item.qq === owner && item.profileId === profileId && item.game === "gs" &&
+      item.role.gameBiz === "hk4e_global" && item.international);
+    if (!source?.international) throw new HoYoLabMimoError("account");
+    return { source, accountId: source.international.accountId };
+  }
   return async (input: NonNullable<ReturnType<typeof matchGenshinMimo>>, context: MimoContext) => {
     if (input.kind === "help") return "https://www.lotusshared.cn/yunzai/";
     const scope = genshinScope(context), qq = genshinCommandOwner(context);
@@ -56,13 +62,13 @@ export function createGenshinMimoCommand(profiles: GenshinRoleProfiles, lifecycl
     const signal = genshinScopedSignal(context, lifecycle);
     let operationKey: string | undefined;
     try {
-      const initial = await ownedGenshinRole(profiles, qq, input.profileId);
+      const initial = await readAccount(qq, input.profileId);
       const { source, accountId } = initial, { uid, region, gameBiz } = source.role;
       if (!source.international || source.game !== "gs" || gameBiz !== "hk4e_global") return $t("mimo.osRequired");
       const verifyProfile = async () => {
         signal.throwIfAborted();
         await scope?.verify();
-        const live = await ownedGenshinRole(profiles, qq, input.profileId);
+        const live = await readAccount(qq, input.profileId);
         if (live.accountId !== accountId || live.source.revision !== source.revision ||
             live.source.role.uid !== uid || live.source.role.region !== region || live.source.role.gameBiz !== gameBiz) {
           throw new HoYoLabMimoError("changed");
@@ -70,7 +76,7 @@ export function createGenshinMimoCommand(profiles: GenshinRoleProfiles, lifecycl
         signal.throwIfAborted();
       };
       await verifyProfile();
-      const key = JSON.stringify([accountId, input.profileId]);
+      const key = JSON.stringify([accountId]);
       if (active.has(key)) return $t("mimo.busy");
       active.add(key);
       operationKey = key;
