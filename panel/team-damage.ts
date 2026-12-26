@@ -13,14 +13,11 @@ import { renderTeamDamage, teamDamagePages } from "./team-damage-card.ts";
 import { parseTeamDamage, selectTeam } from "./team-damage-command.ts";
 import { buildTeamDamagePayload, parseTeamDamageResult, type TeamDamageResult } from "./team-damage-model.ts";
 import { readPanelTheme } from "./theme.ts";
+import { buildGcsimConfig, GcsimError, type GcsimInput } from "./team-gcsim/model.ts";
+import { runGcsim } from "./team-gcsim/runtime.ts";
+import { formatGcsimResult, gcsimFailure, gcsimText } from "./team-gcsim/text.ts";
 
-const help = [
-  $t("panel.team-damage.text_7fc18280dc"),
-  $t("panel.team-damage.text_8903948c71"),
-  $t("panel.team-damage.text_909f8bdced"),
-  $t("panel.team-damage.text_ddd07c4343"),
-].join("\n");
-const localUnavailable = $t("panel.team-damage.text_ea7263a1a5");
+const help = "https://www.lotusshared.cn/yunzai/";
 type Image = { readonly type: "image"; readonly file: Uint8Array };
 type Context = { readonly user_id?: number; readonly profileOwner?: ScopedBusinessIdentity; readonly message_type?: string; readonly isDelegated?: boolean;
   readonly privateCredentialSignal?: AbortSignal; readonly inlineImageByteLimit?: number;
@@ -34,14 +31,15 @@ async function sendConfirmed(context: Context, message: string | Image) {
 
 export function createTeamDamageQuery(profiles: GenshinRoleProfiles, archive: Pick<ReturnType<typeof createGenshinPanelArchive>, "readPanel">,
   lifecycle: AbortSignal, { theme = readPanelTheme, request = readGenshinTeamDamage, render = renderTeamDamage,
-    engine = Bun.env.LOTUS_GENSHIN_GCSIM_MODE?.trim() }:
-    { readonly theme?: typeof readPanelTheme; readonly request?: typeof readGenshinTeamDamage; readonly render?: typeof renderTeamDamage; readonly engine?: string } = {}) {
+    engine = Bun.env.LOTUS_GENSHIN_GCSIM_MODE?.trim(), local = runGcsim }:
+    { readonly theme?: typeof readPanelTheme; readonly request?: typeof readGenshinTeamDamage; readonly render?: typeof renderTeamDamage;
+      readonly engine?: string; readonly local?: typeof runGcsim } = {}) {
   const pending = new Set<string>();
-  const localOnly = engine?.trim().toLowerCase() === "local";
+  const localOnly = ["local", "gcsim"].includes(engine?.trim().toLowerCase() ?? "");
   return async (message: string, context: Context) => {
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
     if (/^\s*[#＃](?:原神)?队伍伤害(?:帮助|用法)\s*$/u.test(message)) {
-      return localOnly ? `${help}\n${localUnavailable}` : help;
+      return help;
     }
     const { message_type: scene } = context;
     const user = genshinCommandOwner(context);
@@ -52,7 +50,8 @@ export function createTeamDamageQuery(profiles: GenshinRoleProfiles, archive: Pi
     try { command = parseTeamDamage(message); }
     catch (error) { return error instanceof TypeError ? error.message : help; }
     if (!command) return;
-    if (localOnly) return localUnavailable;
+    const useLocal = localOnly || command.tokens.some(token => /^(?:gcsim|本地)$/iu.test(token));
+    const teamTokens = useLocal ? command.tokens.filter(token => !/^(?:gcsim|本地)$/iu.test(token)) : command.tokens;
     const { profileId } = command;
     const qq = String(user);
     const signal = genshinScopedSignal(context, lifecycle);
@@ -78,17 +77,25 @@ export function createTeamDamageQuery(profiles: GenshinRoleProfiles, archive: Pi
           signal.throwIfAborted();
         }
         let assets, team, members, payload;
+        let localInput: GcsimInput | undefined;
         try {
           assets = await theme();
           const snapshot = await archive.readPanel(qq, uid, assets, false, accountId);
           if (!snapshot) return $t("panel.team-damage.text_24e0fe5400");
-          team = selectTeam(command.tokens, snapshot, assets.customAliases);
-          ({ members, payload } = await buildTeamDamagePayload(uid, region, team, assets));
+          team = selectTeam(teamTokens, snapshot, assets.customAliases);
+          if (useLocal) localInput = buildGcsimConfig(team, assets);
+          else ({ members, payload } = await buildTeamDamagePayload(uid, region, team, assets));
         } catch (error) {
           if (error instanceof TypeError) return error.message;
           throw error;
         }
         await verify();
+        if (localInput) {
+          const calculated = await local(localInput, { signal });
+          await verify();
+          return formatGcsimResult(calculated, { uid, profileId, detail: command.detail });
+        }
+        if (!members || !payload) throw new TypeError(gcsimText("failed"));
         let result: TeamDamageResult;
         try {
           const note = $t("panel.team-damage.text_079bae878b", { "profileId": profileId, "value2": members.map(member => member.name).join("、") });
@@ -142,6 +149,7 @@ export function createTeamDamageQuery(profiles: GenshinRoleProfiles, archive: Pi
         if (error.code === "invalid") return $t("panel.team-damage.text_dbd093cee6");
       }
       if (error instanceof HoyoRequestError) return error.message;
+      if (error instanceof GcsimError) return gcsimFailure(error);
       return $t("panel.team-damage.text_10dcc5aefe");
     }
   };

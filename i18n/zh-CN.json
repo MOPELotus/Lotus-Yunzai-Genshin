@@ -583,6 +583,10 @@
     "panel.snapshot": {
       "description": "装备快照",
       "source": "plugins/genshin/panel/snapshot-command.ts"
+    },
+    "panel.team-gcsim": {
+      "description": "Lotus-Yunzai 本地队伍伤害",
+      "source": "plugins/genshin/panel/team-gcsim/text.ts"
     }
   },
   "messages": {
@@ -3041,7 +3045,29 @@
     "panel.snapshot.notFound": "当前面板未发现同属性装备",
     "panel.snapshot.ambiguous": "找到 {count}处同属性匹配，无法据此唯一识别同名装备",
     "panel.snapshot.current": "当前",
-    "panel.snapshot.comparisonNote": "对比仅覆盖这两份面板记录的角色；同属性匹配不代表唯一装备身份"
+    "panel.snapshot.comparisonNote": "对比仅覆盖这两份面板记录的角色；同属性匹配不代表唯一装备身份",
+    "panel.team-gcsim.unsupported": "当前本地 gcsim 仅支持雷电将军、行秋、香菱、班尼特四人固定雷国轴，请使用：#队伍伤害 雷国 gcsim",
+    "panel.team-gcsim.incomplete": "{name} 的装备信息不全或当前版本暂不支持，建议更新本人面板后再试。",
+    "panel.team-gcsim.missing": "本地 gcsim 引擎尚未安装，请先运行：bun plugins/genshin/panel/team-gcsim/install.ts",
+    "panel.team-gcsim.integrity": "本地 gcsim 引擎版本或校验值不一致，请重新运行：bun plugins/genshin/panel/team-gcsim/install.ts",
+    "panel.team-gcsim.failed": "本地 gcsim 计算失败或超时，请稍后重试。",
+    "panel.team-gcsim.busy": "当前已有本地队伍伤害计算正在进行，请稍候再试。",
+    "panel.team-gcsim.heading": "Lotus-Yunzai 本地队伍伤害",
+    "panel.team-gcsim.engine": "引擎 gcsim {version} · {sha}",
+    "panel.team-gcsim.summary": "{seconds}秒 · {iterations}次采样 · 平均DPS {dps} · 标准差 {sd} · 总伤害 {total}",
+    "panel.team-gcsim.actor": "{name}：{damage}（{share}%），DPS {dps}",
+    "panel.team-gcsim.axis": "固定雷国轴：雷电E → 行秋EQ → 班尼特EQ → 香菱QE → 雷电Q及15次普攻，循环",
+    "panel.team-gcsim.target": "目标100级、10%全抗，产球阈值250000、每次1个",
+    "panel.team-gcsim.warning": "采样检测到：{warnings}，会影响该轴实际执行",
+    "panel.team-gcsim.warningEnergy": "能量不足",
+    "panel.team-gcsim.warningCooldown": "冷却未就绪",
+    "panel.team-gcsim.warningOther": "动作条件未满足",
+    "panel.team-gcsim.precision": "圣遗物词条按档案重建，结果为固定轴模拟估计，受采样和引擎覆盖影响",
+    "panel.team-gcsim.source": "源码与许可：https://github.com/genshinsim/gcsim/tree/f562f01bdb2e4caadcf0ce70faf0a0a03aa79a3b",
+    "panel.team-gcsim.timeline": "样例过程（{seed}）：{actions}",
+    "panel.team-gcsim.profile": "本人档案 {profileId} · UID {uid}",
+    "panel.team-gcsim.ready": "gcsim {version} 已安装并校验：{path}",
+    "panel.team-gcsim.help": "https://www.lotusshared.cn/yunzai/"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

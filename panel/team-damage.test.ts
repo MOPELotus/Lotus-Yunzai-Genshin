@@ -16,6 +16,8 @@ import { buildTeamDamagePayload, parseTeamDamageResult, teamDamageServer } from 
 import { createTeamDamageQuery } from "./team-damage.ts";
 import { renderTeamDamage, teamDamagePages } from "./team-damage-card.ts";
 import type { PanelTheme } from "./theme.ts";
+import { syntheticNationalAvatars, syntheticNationalTheme } from "./team-gcsim/synthetic-national.fixture.ts";
+import { runGcsim } from "./team-gcsim/runtime.ts";
 
 const uid = "100000001", otherUid = "100000002", furina = 10000089;
 const context = { user_id: 42, message_type: "group", reply: () => true };
@@ -122,8 +124,8 @@ test("provider's standalone Bloom source survives while foreign actors and unver
 
 test("队伤按旧静态面板取数，角色没有独立单人伤害公式也可参加计算", async () => {
   const avatar = readPanel(uid, stored, theme)!.avatars[furina]!;
-  const name = "达妮卡";
-  const candidate = { ...avatar, id: 10000147, name };
+  const name = "static-panel-fixture";
+  const candidate = { ...avatar, id: 10000999, name };
   const table = { ...character, name };
   const candidateTheme: PanelTheme = { ...theme, characters: { [candidate.id]: table },
     async metadata(...parts) { return parts[1] === "character" ? table : theme.metadata!(...parts); },
@@ -171,7 +173,7 @@ test("same QQ and selected profile, notice precedes release, third-party data is
       await options?.onDelivered?.(10);
       return true;
     } };
-    expect(await query("#队伍伤害帮助", scene)).toContain("提瓦特小助手");
+    expect(await query("#队伍伤害帮助", scene)).toBe("https://www.lotusshared.cn/yunzai/");
     expect(await query("#队伍伤害3 100000003 芙芙", scene)).toContain("UID 与当前档案");
     expect(await query(`#队伍伤害3 ${otherUid} 芙芙`, scene)).toContain("没有原神角色面板");
     expect(await query("#队伍伤害3芙宁娜 芙芙", scene)).toContain("只能");
@@ -218,12 +220,46 @@ test("same QQ and selected profile, notice precedes release, third-party data is
 });
 
 
-test("explicit legacy local mode stays offline without opening an account or asking to send data", async () => {
+test("local help uses the common site without opening an account, while other games stay separate", async () => {
   const fail = async (): Promise<never> => { throw new Error("unexpected access"); };
   const query = createTeamDamageQuery({ requestContext: fail, savedRole: fail }, { readPanel: fail },
     new AbortController().signal, { engine: "local", theme: fail, render: fail, request: fail });
   const unused = { ...context, reply: fail };
-  expect(await query("#原神队伍伤害帮助", unused)).toContain("LOTUS_GENSHIN_GCSIM_MODE=local");
-  expect(await query("#队伍伤害详情3芙芙", unused)).toContain("当前配置要求本地队伍伤害");
+  expect(await query("#原神队伍伤害帮助", unused)).toBe("https://www.lotusshared.cn/yunzai/");
+  expect(await query("#队伍伤害详情3芙芙", { ...unused, isDelegated: true })).toContain("本人 QQ");
   expect(await query("#星铁队伍伤害详情3", unused)).toBeUndefined();
 });
+
+test.skipIf(!Bun.env.LOTUS_GCSIM_TEST_BIN)("explicit gcsim path reads only the owned selected archive and runs the fixed local engine", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lotus-gcsim-command-"));
+  try {
+    const path = join(dir, "42-3.yaml");
+    await writeFile(path, profile());
+    let localCalls = 0, changeDuringRun = false;
+    const fail = async (): Promise<never> => { throw new Error("provider or renderer called in local mode"); };
+    const query = createTeamDamageQuery(createProfileStore(dir), { async readPanel(owner, selected) {
+      expect(owner).toBe("42"); expect(selected).toBe(uid);
+      return { uid, avatars: Object.fromEntries(syntheticNationalAvatars.map(avatar => [avatar.id, avatar])) };
+    } }, new AbortController().signal, { engine: "auto", theme: async () => syntheticNationalTheme, request: fail, render: fail,
+      async local(input, options) {
+        localCalls++;
+        const result = await runGcsim(input, { ...options, binary: Bun.env.LOTUS_GCSIM_TEST_BIN });
+        if (changeDuringRun) await writeFile(path, profile(otherUid));
+        return result;
+      },
+    });
+    const scene = { ...context, reply: fail };
+    const report = await query("#队伍伤害详情3 雷国 gcsim", scene);
+    expect(report).toContain("gcsim v2.52.1");
+    expect(report).toContain("本人档案 3");
+    expect(report).toContain("样例过程");
+    expect(localCalls).toBe(1);
+    expect(await query("#队伍伤害3 芙芙 gcsim", scene)).toContain("缺少 芙宁娜 的面板");
+    expect(await query("#队伍伤害3 雷神 gcsim", scene)).toContain("仅支持");
+    expect(localCalls).toBe(1);
+    expect(await query("#队伍伤害3 雷国 gcsim", { ...scene, user_id: 43 })).toContain("先登录档案 3");
+    changeDuringRun = true;
+    expect(await query("#队伍伤害3 雷国 gcsim", scene)).toContain("原神档案已变化");
+    expect(localCalls).toBe(2);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}, 35_000);

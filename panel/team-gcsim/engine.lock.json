@@ -1,0 +1,12 @@
+{
+  "version": "v2.52.1",
+  "revision": "f562f01bdb2e4caadcf0ce70faf0a0a03aa79a3b",
+  "source": "https://github.com/genshinsim/gcsim",
+  "license": "AGPL-3.0-or-later",
+  "assets": {
+    "linux_amd64": {
+      "url": "https://github.com/genshinsim/gcsim/releases/download/v2.52.1/gcsim_linux_amd64",
+      "sha256": "4791935c078e2db61735dac835305438af15258a82465a23b115faa073cd6025"
+    }
+  }
+}

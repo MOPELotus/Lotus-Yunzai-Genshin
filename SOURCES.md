@@ -113,3 +113,8 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 ### 装备快照
 
 功能行为参考 yoimiya-kokomi/miao-plugin@058e70f16ee6396193916ad1ac0ec3ef11cd0815（MIT），基于原生 TypeScript 独立实现，采用自动保存历史与私有 owner 隔离设计，不照搬旧 UID 共享目录。
+
+
+### gcsim
+
+本集成调用独立且未修改的官方 gcsim CLI v2.52.1，源码固定于 [https://github.com/genshinsim/gcsim/tree/f562f01bdb2e4caadcf0ce70faf0a0a03aa79a3b](https://github.com/genshinsim/gcsim/tree/f562f01bdb2e4caadcf0ce70faf0a0a03aa79a3b)（linux_amd64 下载校验 SHA256：`4791935c078e2db61735dac835305438af15258a82465a23b115faa073cd6025`）。gcsim 采用 AGPL-3.0-or-later 许可并保留旧版 MIT notice，安装流程会一并保留 `LICENSE` 与 `LICENSE-MIT`。固定雷国轴复用同 SHA 下 `scripts/wasmbench/configs/raiden_national.txt` 的动作与目标配置，不包含其示例配装；名称与属性映射表来自同 SHA 下 `ui/packages/ui/src/data` 与 localization `names.dm.json`。圣遗物主词条沿用当前 Miao `artifactStatRecord` 公式投影重建，存在公式与显示舍入差异，结果仅供参考，不代表游戏实战表现。
