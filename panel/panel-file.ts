@@ -23,9 +23,9 @@ export function matchGenshinPanelExport(message: string) {
 function exportFile(snapshot: PanelSnapshot) {
   const avatars = Object.fromEntries(Object.entries(snapshot.avatars).filter(([, role]) => canRefreshTalent(role)).map(([id, role]) => {
     const { id: avatarId, name, elem, level, star, fetter, promote, costume, cons, talent, refreshedTalent, weapon,
-      artis, _source, _time, _lotus } = role;
+      artis, _source, _time, _lotus, enhancedProudSkillList } = role;
     return [id, { id: avatarId, name, elem, level, star, fetter, promote, costume, cons, talent: { ...talent, ...refreshedTalent },
-      weapon, artis, _source, _time, _lotus }];
+      weapon, artis, _source, _time, _lotus, enhancedProudSkillList }];
   }));
   if (!Object.keys(avatars).length) return;
   const { uid, _profile, _mys } = snapshot;

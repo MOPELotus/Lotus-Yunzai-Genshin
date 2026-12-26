@@ -5,6 +5,7 @@ import { gameCommandProfileId, MAX_PROFILE_ID } from "@lotus-yunzai/account";
 import { alias } from "./miao/character-alias.ts";
 import { artifactMainIdMapping, propertyType2attrName } from "./miao/property-mappings.ts";
 import { attrIdMap, attrPct, basicNum, mainIdMap } from "./miao/artifact-tables.ts";
+import { readTravelerEnhancedProudSkills } from "./enhanced-passives.ts";
 
 export type Json = Record<string, unknown>;
 type TalentKey = "a" | "e" | "q";
@@ -85,6 +86,7 @@ export interface PanelAvatar {
   readonly cons?: number;
   readonly talent: Partial<Record<TalentKey, number>>;
   readonly refreshedTalent?: Readonly<Partial<Record<TalentKey, number>>>;
+  readonly enhancedProudSkillList?: readonly number[];
   readonly weapon?: PanelWeapon;
   readonly artis: Readonly<Record<string, PanelArtifact>>;
   readonly _source: string;
@@ -640,6 +642,7 @@ export function officialPanel(uid: string, raw: readonly Json[], catalog: PanelC
     avatars[id] = {
       name, id, elem, level, star: whole(base?.rarity ?? meta?.star, 5), fetter: whole(base?.fetter, 10),
       promote: promotion, cons, costume: whole(rows(row.costumes)[0]?.id, 999_999), talent: talents,
+      enhancedProudSkillList: readTravelerEnhancedProudSkills(id, row.enhancedProudSkillList),
       weapon: weapon(object(row.weapon)), artis: Object.fromEntries(rows(row.relics).flatMap(entry => {
         const item = officialArtifact(entry, catalog);
         return item ? [item] : [];
@@ -703,6 +706,7 @@ export function readPanel(uid: string, raw: unknown, catalog: PanelCatalog, isLe
       name, id, elem: panelElement(row.elem ?? meta?.elem), level,
       star: whole(row.star ?? meta?.star, 5), cons: whole(row.cons, 6), promote: readCharacterPromotion(level, row.promote),
       costume: whole(row.costume, 999_999), fetter: whole(row.fetter, 10), talent: talent(object(row.talent)),
+      enhancedProudSkillList: readTravelerEnhancedProudSkills(id, row.enhancedProudSkillList),
       weapon: weapon(object(row.weapon)), artis, _source: basicRosterEntry || archiveSources.has(source) ? source : "local",
       _time: whole(row._time, Number.MAX_SAFE_INTEGER),
       ...(isLegacy && includeMysRoster && { _talent: whole(row._talent, Number.MAX_SAFE_INTEGER) }),

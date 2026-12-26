@@ -4,6 +4,7 @@ const $t = createTextTranslator("genshin", messageCatalog.messages);
 import type { GameRole } from "@lotus-yunzai/account";
 import { withReadRetries } from "@lotus-yunzai/http";
 import { avatarId, object, panelElement, readPanel, text, whole, type Json, type PanelCatalog, type PanelSnapshot } from "./model.ts";
+import { readTravelerEnhancedProudSkills } from "./enhanced-passives.ts";
 
 export type ShowcaseProvider = "mgg" | "enka" | "hutao";
 export const showcaseNames: Readonly<Record<ShowcaseProvider, string>> = { mgg: "MiniGG", enka: "Enka", hutao: "Hutao" };
@@ -202,7 +203,8 @@ export function normalizeGenshinShowcase({ uid, provider }: Target, payload: Jso
     avatars[id] = { id, name, level, promote, elem: panelElement(element || meta.elem), star: whole(meta.star, 5),
       cons: Array.isArray(row?.talentIdList) ? Math.min(6, row.talentIdList.length) : 0,
       fetter: whole(object(row?.fetterInfo)?.expLevel, 10), costume: outfit,
-      talent, weapon, artis: arts, _source: provider, _time: time, _lotus: { properties: fightProperties(row?.fightPropMap) } };
+      talent, enhancedProudSkillList: readTravelerEnhancedProudSkills(id, row?.enhancedProudSkillList),
+      weapon, artis: arts, _source: provider, _time: time, _lotus: { properties: fightProperties(row?.fightPropMap) } };
   }
   return Object.keys(avatars).length ? readPanel(uid, { uid, _profile: time, avatars }, catalog) : undefined;
 }

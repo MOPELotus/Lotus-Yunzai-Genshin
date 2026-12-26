@@ -4,6 +4,7 @@ import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunza
 import { createTranslator } from "../../../packages/i18n/index.ts";
 import messages from "../i18n/zh-CN.json";
 import { object, propertyLabels, readPanel, talentKeys, whole, type PanelArtifact, type PanelAvatar, type PanelCatalog, type PanelSnapshot } from "./model.ts";
+import { readTravelerEnhancedProudSkills } from "./enhanced-passives.ts";
 
 type ScopedOwner = NonNullable<Parameters<typeof createRoleJsonArchive>[2]>["scopedOwner"];
 const t = createTranslator("genshin", messages.messages);
@@ -33,6 +34,7 @@ export function equipmentSnapshotPanel(panel: PanelSnapshot): PanelSnapshot {
       id: avatar.id, name: avatar.name, elem: avatar.elem, level: avatar.level, star: avatar.star,
       fetter: avatar.fetter, promote: avatar.promote, costume: avatar.costume, cons: avatar.cons,
       talent: { ...avatar.talent }, refreshedTalent: avatar.refreshedTalent && { ...avatar.refreshedTalent },
+      enhancedProudSkillList: readTravelerEnhancedProudSkills(avatar.id, avatar.enhancedProudSkillList),
       weapon: avatar.weapon && { name: avatar.weapon.name, level: avatar.weapon.level,
         promote: avatar.weapon.promote, affix: avatar.weapon.affix },
       artis: Object.fromEntries(Object.entries(avatar.artis).map(([slot, piece]) => [slot, {
