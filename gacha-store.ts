@@ -1,3 +1,4 @@
+import { samePath } from "../../packages/storage/private-path.ts";
 import type { WishScopedOwner } from "./wish-sim/store.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
@@ -138,7 +139,7 @@ async function writeFile(path: string, bytes: Buffer, owner?: Ownership) {
 }
 
 async function actualDirectory(path: string) {
-  if (!(await lstat(path)).isDirectory() || await realpath(path) !== path) {
+  if (!(await lstat(path)).isDirectory() || !samePath(await realpath(path), path)) {
     throw new Error($t("gacha-store.text_8ee6845498", { "subject": subject }));
   }
 }

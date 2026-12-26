@@ -1,3 +1,4 @@
+import { samePath } from "../../../packages/storage/private-path.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -24,7 +25,7 @@ const byteOrder = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffe
 export async function panelImageDirectory(directory: string, create = false) {
   if (create) await mkdir(directory, { mode: 0o700, recursive: true });
   try {
-    if (await realpath(directory) !== directory || !(await lstat(directory)).isDirectory()) {
+    if (!samePath(await realpath(directory), directory) || !(await lstat(directory)).isDirectory()) {
       throw new Error($t("panel.image-library.text_b04836d72c"));
     }
     return true;
@@ -99,7 +100,7 @@ export function savedPanelImages(document: unknown, name: string): PanelImageEnt
 
 export async function readPanelImage(root: string, entry: PanelImageEntry): Promise<Buffer | undefined> {
   const file = join(root, entry.path);
-  if (await realpath(file).catch(() => undefined) !== file) return;
+  if (!samePath(await realpath(file).catch(() => undefined), file)) return;
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => undefined);
   if (!handle) return;
   try {
@@ -127,16 +128,16 @@ export async function retirePanelImage(root: string, name: string, entry: PanelI
   if (!await panelImageDirectory(root) || !await panelImageDirectory(folder)) return "changed";
   const staging = dirname(target);
   await panelImageDirectory(staging, true);
-  const anchor = await open(folder, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-  const retired = await open(staging, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW).catch(async (error: unknown) => {
-    await anchor.close();
+  const anchor = process.platform === "win32" ? undefined : await open(folder, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  const retired = process.platform === "win32" ? undefined : await open(staging, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW).catch(async (error: unknown) => {
+    await anchor?.close();
     throw error;
   });
   try {
-    const live = process.platform === "linux" ? join(`/proc/self/fd/${anchor.fd}`, basename(source)) : source;
-    const archived = process.platform === "linux" ? join(`/proc/self/fd/${retired.fd}`, basename(target)) : target;
+    const live = process.platform === "linux" && anchor ? join(`/proc/self/fd/${anchor.fd}`, basename(source)) : source;
+    const archived = process.platform === "linux" && retired ? join(`/proc/self/fd/${retired.fd}`, basename(target)) : target;
     await verify();
-    if (realpathSync(folder) !== folder || realpathSync(staging) !== staging) return "changed";
+    if (!samePath(realpathSync(folder), folder) || !samePath(realpathSync(staging), staging)) return "changed";
     const current = lstatSync(live, { bigint: true, throwIfNoEntry: false });
     const existing = lstatSync(archived, { bigint: true, throwIfNoEntry: false });
     if (existing) {
@@ -149,12 +150,12 @@ export async function retirePanelImage(root: string, name: string, entry: PanelI
       const roleFolder = join(root, name);
       const anchoredRole = join(dirname(live), name);
       mkdirSync(anchoredRole, { mode: 0o700, recursive: true });
-      if (realpathSync(roleFolder) !== roleFolder || !lstatSync(roleFolder).isDirectory()) return "changed";
+      if (!samePath(realpathSync(roleFolder), roleFolder) || !lstatSync(roleFolder).isDirectory()) return "changed";
     }
     renameSync(live, archived);
-    await Promise.all([anchor.sync(), retired.sync()]);
+    await Promise.all([anchor?.sync(), retired?.sync()]);
     return "success";
   } finally {
-    await Promise.all([anchor.close(), retired.close()]);
+    await Promise.all([anchor?.close(), retired?.close()]);
   }
 }

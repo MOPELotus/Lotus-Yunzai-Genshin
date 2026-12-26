@@ -1,3 +1,4 @@
+import { samePath } from "../../../packages/storage/private-path.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -106,7 +107,7 @@ export function createStygianConsentStore(directory: string, lock: AcquireRoleAr
     try {
       const root = await realpath(directory);
       const folder = join(root, scope.adapter, String(scope.bot), String(scope.group));
-      if (await realpath(folder) !== folder) throw new Error($t("panel.stygian-consent.text_d1cbb5c7fd"));
+      if (!samePath(await realpath(folder), folder)) throw new Error($t("panel.stygian-consent.text_d1cbb5c7fd"));
       names = await readdir(folder);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];

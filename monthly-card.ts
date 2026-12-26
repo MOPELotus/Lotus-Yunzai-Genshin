@@ -1,3 +1,4 @@
+import { samePath } from "../../packages/storage/private-path.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -18,7 +19,7 @@ const height = 650;
 async function originalTextures(directory: string) {
   const root = await realpath(directory);
   const file = join(root, "html", "ledger", "ledger-gs.css");
-  if (await realpath(file) !== file) throw new Error($t("monthly-card.text_a175bff2d2"));
+  if (!samePath(await realpath(file), file)) throw new Error($t("monthly-card.text_a175bff2d2"));
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   let css: string;
   try {

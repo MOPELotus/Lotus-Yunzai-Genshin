@@ -1,3 +1,4 @@
+import { samePath } from "../../packages/storage/private-path.ts";
 import { createTranslator as createTextTranslator } from "../../packages/i18n/index.ts";
 import messageCatalog from "./i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
@@ -119,7 +120,7 @@ export async function prepareGenshinWishCalendar(checkout: URL, {
     await mkdir(directory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") throw error;
     });
-    if (!(await lstat(directory)).isDirectory() || await realpath(directory) !== directory) return "missing";
+    if (!(await lstat(directory)).isDirectory() || !samePath(await realpath(directory), directory)) return "missing";
   }
   const prior = await entry(destination);
   if (prior && !prior.isFile()) return "missing";

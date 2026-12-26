@@ -1,3 +1,4 @@
+import { samePath } from "../../../packages/storage/private-path.ts";
 import { createHash, randomInt } from "node:crypto";
 import { constants } from "node:fs";
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
@@ -99,9 +100,9 @@ async function decode(data: Buffer) {
 }
 
 async function galleryCandidates(base: string, name: string) {
-  if (await realpath(base).catch(() => undefined) !== base) return [];
+  if (!samePath(await realpath(base).catch(() => undefined), base)) return [];
   const folder = join(base, name);
-  const nested = await realpath(folder).catch(() => undefined) === folder
+  const nested = samePath(await realpath(folder).catch(() => undefined), folder)
     ? await readdir(folder, { withFileTypes: true }).catch(() => []) : [];
   return [
     ...galleryExtensions.map(extension => join(base, name + extension)),
@@ -111,7 +112,7 @@ async function galleryCandidates(base: string, name: string) {
 
 async function galleryBytes(file: string) {
   try {
-    if (await realpath(file) !== file) return;
+    if (!samePath(await realpath(file), file)) return;
     const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const info = await handle.stat();
