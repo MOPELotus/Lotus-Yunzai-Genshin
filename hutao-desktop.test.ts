@@ -13,7 +13,7 @@ import { createProfileStore } from "@lotus-yunzai/account";
 import { createGenshinGachaHistoryStore } from "./gacha-store.ts";
 import { lockFile } from "../../lib/file-lock.ts";
 
-const registration = { clientId: "lotus-test-client", redirectUri: "https://example.org/oauth/hutao/callback" };
+const registration = { clientId: "1720a841-5651-41a1-847c-ff7ddaf7bc0a", redirectUri: "lotusyunzai://oauth/hutao/callback" };
 const noVerify = async () => {};
 const tokens = (access = "access-fixture", refresh = "refresh-fixture") => ({ access_token: access, refresh_token: refresh,
   token_type: "Bearer", expires_in: 60, scope: "identity profile gacha.read gacha.upload" });
@@ -43,9 +43,12 @@ const cloudRow = (Id = "9007199254740993123") => ({ Id, ItemId: 10000002, GachaT
 const resolve = async () => () => ({ itemId: "10000002", name: "fixture", itemType: "角色" as const, rank: 5 as const });
 const target = { owner: "42", profileId: 1, uid: "100000001", identity: "account:100000001", verify: noVerify };
 
-test("desktop OAuth requires a separately registered HTTPS client and constructs PKCE", () => {
-  expect(() => validateHutaoDesktopRegistration({ ...registration, clientId: "bb01793b-96b1-41e1-b665-0fe282aa91dc" })).toThrow();
-  for (const redirectUri of ["http://example.org/callback", "https://example.org/cb?other=x", "https://name:password@example.org/cb"]) {
+test("desktop OAuth requires a separately registered UUID client and constructs PKCE", () => {
+  for (const clientId of ["bb01793b-96b1-41e1-b665-0fe282aa91dc", "BB01793B-96B1-41E1-B665-0FE282AA91DC",
+    "lotus-test-client", "00000000-0000-0000-0000-000000000000", "1720a841565141a1847cff7ddaf7bc0a"]) {
+    expect(() => validateHutaoDesktopRegistration({ ...registration, clientId })).toThrow();
+  }
+  for (const redirectUri of ["http://example.org/callback", "https://example.org/callback", "https://example.org/cb?other=x", "https://name:password@example.org/cb"]) {
     expect(() => validateHutaoDesktopRegistration({ ...registration, redirectUri })).toThrow();
   }
   const auth = createHutaoDesktopAuthorization(registration), url = new URL(auth.url);
@@ -53,6 +56,42 @@ test("desktop OAuth requires a separately registered HTTPS client and constructs
   expect(url.searchParams.get("code_challenge")).toBe(createHash("sha256").update(auth.verifier).digest("base64url"));
   expect(url.searchParams.get("scope")).not.toContain("gacha.delete");
   expect(auth.url).not.toContain(auth.verifier);
+});
+
+test("registered redirect configuration accepts custom schemes and canonical HTTP loopback IPs", () => {
+  const redirects = [registration.redirectUri, "cn.lotus.yunzai:/oauth/hutao/callback",
+    "http://127.0.0.1:42817/oauth/hutao/callback", "http://[::1]:42817/oauth/hutao/callback"];
+  for (const redirectUri of redirects) {
+    expect(validateHutaoDesktopRegistration({ ...registration, redirectUri })).toEqual({ ...registration, redirectUri });
+    const authorization = createHutaoDesktopAuthorization({ ...registration, redirectUri });
+    expect(new URL(authorization.url).searchParams.get("redirect_uri")).toBe(redirectUri);
+    expect(parseHutaoDesktopCallback(`${redirectUri}?state=fixture&code=fixture-code`, redirectUri, "fixture")).toBe("fixture-code");
+  }
+});
+
+test("registered redirect validation rejects hostname resolution, IP aliases, unsafe schemes and ambiguous URIs", () => {
+  for (const redirectUri of [
+    "http://localhost:42817/callback", "http://localhost.localdomain:42817/callback", "http://example.org:42817/callback",
+    "http://127.1:42817/callback", "http://2130706433:42817/callback", "http://0x7f000001:42817/callback",
+    "http://127.000.000.001:42817/callback", "http://0.0.0.0:42817/callback", "http://[::]:42817/callback",
+    "http://[::ffff:127.0.0.1]:42817/callback", "http://127.0.0.1:0/callback", "http://127.0.0.1:65536/callback",
+    "http://name:password@127.0.0.1:42817/callback", "http://127.0.0.1:42817/callback?", "http://[::1]:42817/callback#",
+    "https://127.0.0.1:42817/callback", "file:///oauth/callback", "javascript:/oauth/callback", "data:/oauth/callback",
+    "blob:/oauth/callback", "about:/oauth/callback", "mailto:/oauth/callback", "ftp://127.0.0.1/callback",
+    "lotusyunzai:opaque-callback", "lotusyunzai:///oauth/callback", "lotusyunzai://name:password@oauth/callback",
+    "lotusyunzai://oauth:42817/callback", "lotusyunzai://oauth/callback?", "lotusyunzai://oauth/callback#",
+    "lotusyunzai://oauth/callback?other=fixture", "lotusyunzai://oauth/../callback", "lotusyunzai://oauth/callback\n",
+  ]) expect(() => validateHutaoDesktopRegistration({ ...registration, redirectUri })).toThrow(HutaoDesktopError);
+});
+
+test("loopback callbacks match the configured IP, port and path exactly", () => {
+  const redirect = "http://127.0.0.1:42817/oauth/hutao/callback";
+  for (const other of ["http://127.0.0.1:42818/oauth/hutao/callback", "http://[::1]:42817/oauth/hutao/callback",
+    "http://127.0.0.1:42817/oauth/hutao/other", "http://localhost:42817/oauth/hutao/callback"]) {
+    expect(() => parseHutaoDesktopCallback(`${other}?state=fixture&code=fixture-code`, redirect, "fixture")).toThrow(HutaoDesktopError);
+  }
+  expect(() => parseHutaoDesktopCallback(`${redirect}?state=fixture&state=fixture&code=x`, redirect, "fixture")).toThrow();
+  expect(() => parseHutaoDesktopCallback(`${redirect}?state=wrong&code=x`, redirect, "fixture")).toThrow();
 });
 
 test("callback rejects mismatched, repeated and fragment parameters", () => {

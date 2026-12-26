@@ -3,6 +3,10 @@ import { createHash, randomBytes } from "node:crypto";
 const api = "https://homa.snapgenshin.cn/api/desktop-auth";
 const scopes = ["identity", "profile", "gacha.read", "gacha.upload"] as const;
 const sourceClientId = "bb01793b-96b1-41e1-b665-0fe282aa91dc";
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const reservedSchemes = new Set(["http:", "https:", "file:", "ftp:", "ftps:", "ws:", "wss:", "javascript:",
+  "vbscript:", "data:", "blob:", "about:", "mailto:", "tel:", "sms:", "urn:", "chrome:", "chrome-extension:",
+  "moz-extension:", "edge:", "view-source:", "resource:", "shell:", "powershell:", "intent:"]);
 const decimal = /^[1-9]\d{0,19}$/u;
 const maxResponseBytes = 8 * 1024 * 1024;
 
@@ -30,11 +34,28 @@ function object(value: unknown): value is Record<string, unknown> {
 function token(value: unknown): value is string {
   return typeof value === "string" && /^[\x21-\x7e]{1,2048}$/u.test(value);
 }
+function desktopRedirectUri(raw: string): URL | undefined {
+  const redirect = URL.parse(raw);
+  if (!redirect || raw.length > 2048 || !/^[\x21-\x7e]+$/u.test(raw) || /[?#\\]/u.test(raw) ||
+      redirect.href !== raw || redirect.username || redirect.password || !redirect.pathname.startsWith("/")) return;
+  if (redirect.protocol === "http:") {
+    // Only canonical IP literals are accepted; URL aliases and hostname resolution cannot choose the receiver.
+    if (redirect.hostname !== "127.0.0.1" && redirect.hostname !== "[::1]") return;
+    if (redirect.port === "0") return;
+    return redirect;
+  }
+  if (reservedSchemes.has(redirect.protocol) || !/^[a-z][a-z0-9+.-]*:$/u.test(redirect.protocol) || redirect.port) return;
+  const suffix = raw.slice(redirect.protocol.length);
+  // Accept both an application authority and the RFC 8252 reverse-domain, single-slash form.
+  if (suffix.startsWith("//")) {
+    if (!redirect.hostname || !/^[a-z0-9.-]+$/iu.test(redirect.hostname)) return;
+  } else if (!suffix.startsWith("/") || redirect.hostname) return;
+  return redirect;
+}
 export function validateHutaoDesktopRegistration(value: HutaoDesktopRegistration): HutaoDesktopRegistration {
-  const redirect = URL.parse(value.redirectUri);
-  if (!/^[A-Za-z0-9_-]{1,128}$/u.test(value.clientId) || value.clientId === sourceClientId ||
-      !redirect || redirect.protocol !== "https:" || redirect.username || redirect.password || redirect.search || redirect.hash ||
-      redirect.href !== value.redirectUri || redirect.hostname === "localhost" || /^(?:127\.|\[?::1\]?)/u.test(redirect.hostname)) {
+  // Shape validation cannot establish registration. Both values must already be registered by the service for Lotus.
+  if (!uuid.test(value.clientId) || value.clientId === "00000000-0000-0000-0000-000000000000" ||
+      value.clientId.toLowerCase() === sourceClientId || !desktopRedirectUri(value.redirectUri)) {
     throw new HutaoDesktopError("configuration");
   }
   return { clientId: value.clientId, redirectUri: value.redirectUri };
@@ -57,7 +78,11 @@ export function createHutaoDesktopAuthorization(registration: HutaoDesktopRegist
 export function parseHutaoDesktopCallback(raw: string, redirectUri: string, state: string): string {
   if (raw.length > 4096 || !raw.startsWith(`${redirectUri}?`) || raw.includes("#")) throw new HutaoDesktopError("callback");
   const url = URL.parse(raw);
-  if (!url || `${url.origin}${url.pathname}` !== redirectUri) throw new HutaoDesktopError("callback");
+  if (!url || url.href !== raw || !desktopRedirectUri(redirectUri)) throw new HutaoDesktopError("callback");
+  const base = new URL(url);
+  base.search = "";
+  // Private-use schemes have origin "null"; compare the exact registered URI instead.
+  if (base.href !== redirectUri) throw new HutaoDesktopError("callback");
   for (const key of ["state", "code", "error"]) if (url.searchParams.getAll(key).length > 1) throw new HutaoDesktopError("callback");
   if (url.searchParams.get("state") !== state) throw new HutaoDesktopError("callback");
   const code = url.searchParams.get("code"), error = url.searchParams.get("error");

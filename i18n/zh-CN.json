@@ -2995,7 +2995,7 @@
     "mimo.otherBound": "当前 MIMO 活动已绑定其他角色，本功能不提供覆盖绑定，请前往 HoYoLAB 官方页面进行管理。",
     "mimo.unknownOutcome": "提交绑定请求后网络结果不明，系统不会自动重试。请先发送 #原神MIMO 查询当前绑定状态，避免重复操作。",
     "hutao-desktop.privateOnly": "此操作仅限本人可信私聊，不支持群聊或代操作。帮助：[https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)",
-    "hutao-desktop.unconfigured": "胡桃云OAuth未配置。本插件仅在获得服务方批准的自有client_id及匹配HTTPS回调后启用，当前未确认公开自助申请入口或HTTPS回调支持情况，请勿复用其他应用的CLIENT_ID。",
+    "hutao-desktop.unconfigured": "胡桃云同步未启用，当前仅使用本地抽卡记录。无需提供账号凭据或客户端编号。",
     "hutao-desktop.authorize": "请在浏览器打开以下第三方胡桃云 OAuth 授权地址（5 分钟内有效）：\n{url}\n\n此授权支持 identity、profile、gacha.read、gacha.upload 权限，请先在授权页核对权限范围。\n授权完成后，请回到当前私聊发送以下命令：\n#原神胡桃云回调 <完整回调URL> 档案{profileId}",
     "hutao-desktop.authorized": "已完成胡桃云桌面授权，本地会话已保存。帮助：[https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)",
     "hutao-desktop.loggedOut": "已清除本地胡桃云会话。请注意，此操作不会自动撤销服务端授权。",

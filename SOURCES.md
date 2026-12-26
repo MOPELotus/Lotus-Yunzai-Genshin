@@ -107,11 +107,13 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 
 ### Hutao Desktop OAuth
 
-本功能参考 MIT 协议项目 BTMuli/TeyvatGuide（固定 SHA：`ffaad5f11f3bb2c648e605952544f0d8e29a71f5`）中 `src-tauri/src/hutao/mod.rs`、`src-tauri/src/hutao/login.rs` 与 `src/plugins/Hutao/request/desktopGachaReq.ts` 的协议实现，采用原生方式重新编写，未复制桌面端前端代码。实现不复用来源项目的 `client_id`，仅在管理员配置自有已注册的 `client_id` 与 HTTPS `redirect` 后启用。权限范围仅涵盖身份、资料与抽卡读取/上传（`identity`、`profile`、`gacha.read`、`gacha.upload`），不包含删除权限。接口地址为 [https://homa.snapgenshin.cn/api/desktop-auth](https://homa.snapgenshin.cn/api/desktop-auth)。抽卡合并仅支持原生现有四池（角色、武器、集录、常驻），初行者记录保留在云端。当前仅完成模拟协议与归档测试，尚未配置已注册的自有客户端或进行真实用户授权，线上服务仍待验证。
+协议实现参考 MIT 许可的 [BTMuli/TeyvatGuide](https://github.com/BTMuli/TeyvatGuide/tree/ffaad5f11f3bb2c648e605952544f0d8e29a71f5)（固定提交 `ffaad5f11f3bb2c648e605952544f0d8e29a71f5`）中的 `src-tauri/src/hutao/mod.rs`、`src-tauri/src/hutao/login.rs` 和 `src/plugins/Hutao/request/desktopGachaReq.ts`。Lotus-Yunzai 独立实现授权和同步，未复制桌面端前端代码，也不复用该项目专属的客户端编号和回调地址。
 
+2026-12-26 11:37 UTC 检查时，[胡桃云首页](https://homa.snapgenshin.cn/)可访问，文档入口和前端资源返回 HTTP 403。当天再次匿名访问时，首页、[文档入口](https://homa.snapgenshin.cn/doc/index.html)、文档脚本及其引用的两份 Swagger 文档均返回 HTTP 200。[第三方桌面授权文档](https://homa.snapgenshin.cn/swagger/DesktopAuthorization/swagger.json)（本次响应 SHA-256 为 `782b6ca8d9b999a801b40014d93ae42467a0ec678ee4a151b96cfea42b282c95`）要求使用已登记的客户端 UUID，并支持已登记的自定义协议回调或 HTTP 环回 IP 回调，后者可附加当次端口。API 请求使用 HTTPS。
 
-- 2026-12-26 只读公开检查 [胡桃云首页](https://homa.snapgenshin.cn/)（HTTP 200，标题“胡桃云”，brand“绮良良云”）：页面仅提及“登录后可查看和导出祈愿记录、使用兑换码或申请开发者许可。”并链接 [文档入口](https://homa.snapgenshin.cn/doc/index.html)，未包含OAuth、`client_id`或应用注册说明；该文档及首页JS资源正常GET均返回403（未登录、未绕过限制、未提交申请）。
-- 固定源码参考：[BTMuli/TeyvatGuide@ffaad5f1](https://github.com/BTMuli/TeyvatGuide/blob/ffaad5f11f3bb2c648e605952544f0d8e29a71f5/src-tauri/src/hutao/mod.rs) 与 [login.rs](https://github.com/BTMuli/TeyvatGuide/blob/ffaad5f11f3bb2c648e605952544f0d8e29a71f5/src-tauri/src/hutao/login.rs) 仅确认其预设专用`CLIENT_ID`与`teyvatguide://oauth/hutao/callback`，不构成面向Lotus-Yunzai的公开注册文档，不可复用；旧域`hut.ao`现为纪念页并声明不关联原DGP开发者，不作为新申请指引。
+首页提及开发者许可，另一份 OAuth 文档介绍 GitHub 账号登录与绑定。两份文档均未说明第三方客户端申请、批准与回调登记流程。Lotus-Yunzai 尚未配置自有已登记客户端，默认关闭同步。
+
+授权范围限于 `identity`、`profile`、`gacha.read` 和 `gacha.upload`，不申请删除权限。仅合并角色、武器、集录和常驻四池，初行者记录保留在云端。当前仅完成模拟授权与同步测试，尚未进行真实账号授权或上传。
 
 ### 装备快照
 
