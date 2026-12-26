@@ -134,3 +134,9 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 ### Enka 旅行者增强被动字段
 
 旅行者的 `enhancedProudSkillList` 字段定义参考 [Enka API 文档](https://github.com/EnkaNetwork/API-docs/blob/6e70e46574421b5eca54318e2c20949b0fb260fb/docs/gi/api.md#avatarinfolist)（固定提交 `6e70e46574421b5eca54318e2c20949b0fb260fb`）。从 7.3 起，该列表记录旅行者当前元素已解锁的增强被动 ID。仅采用字段含义，未核实该文档的明确许可。面板将列表归一化后，在私有档案、公开 UID 档案、装备快照和面板文件导入导出中保留未知 ID，并区分字段缺失和显式空列表。
+
+旅行者强化重击的技能数据参考 [Dimbreath/animegamedata2](https://gitlab.com/Dimbreath/animegamedata2) 与 [DimbreathBot/AnimeGameData 镜像](https://github.com/DimbreathBot/AnimeGameData/tree/660786898272e87b5c80560aa4b1e0f6b7cd908c) 的同一提交 `660786898272e87b5c80560aa4b1e0f6b7cd908c`（`CNRELWin7.3.0`）。`ExcelBinOutput/ProudSkillExcelConfigData.json` 的 SHA-256 为 `5521f21eac9c5660596a7422503a4dcc4bae7e1361bf01505475aaade911f593`。
+
+将风、岩、雷、草、水、火、冰对应的增强被动 ID（依次为 `75101`、`95101`、`105101`、`115101`、`65101`、`55101`、`85101`）与空、荧的 14 条技能组记录及任务 `603101`、`603201` 的条件交叉核对，并核对了 7 个技能的 `openConfig`、倍率与冷却时间。两段重击的基础倍率根据 12 组、每组 15 级的共 180 条普通攻击记录分别计算。
+
+上述游戏数据仓库的明确许可尚未核实。这里只采用技能对应关系和数值等事实，独立编写计算规则，未复制客户端配置代码。游戏素材版权归 HoYoverse 所有。已有 Miao 与 Lolomi 来源部分分别沿用 MIT 和 MulanPSL 许可。

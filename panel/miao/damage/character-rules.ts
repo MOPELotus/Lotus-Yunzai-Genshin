@@ -2827,6 +2827,7 @@ export const characterDamageRules: Readonly<Record<string, () => CharacterRule>>
       },
       {
         title: '【辉映·星超导】重击·冰凝星超导伤害',
+        enhancedProudSkillId: 85101,
         params: { Stellar: true },
         dmg: ({ attr, calc, talent }, { basic }) => basic(calc(attr.atk) * (talent.a['重击伤害2'][0] + talent.a['重击伤害2'][1] + 140) / 100, '', 'stellarConduct')
       },

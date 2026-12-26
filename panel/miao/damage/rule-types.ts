@@ -61,6 +61,8 @@ export interface RuleFormula {
   readonly talent?: string;
   readonly cons?: number;
   readonly isStatic?: boolean;
+  readonly enhancedProudSkillId?: number;
+  readonly enhancedNotice?: string;
 }
 
 export type RuleDetail = RuleFormula | ((context: RuleContext) => RuleFormula);

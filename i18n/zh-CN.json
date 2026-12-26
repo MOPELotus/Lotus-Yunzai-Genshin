@@ -591,6 +591,10 @@
     "pay-log-v2": {
       "description": "原神充值记录",
       "source": "plugins/genshin/pay-log-command.ts"
+    },
+    "panel.traveler-enhanced": {
+      "description": "旅行者增强被动面板规则与条件单次伤害计算（基于 Enka enhancedProudSkillList 当前元素解锁ID门控）",
+      "source": "panel/traveler-enhanced-rules.ts"
     }
   },
   "messages": {
@@ -3098,7 +3102,32 @@
     "pay-log-v2.price-row": "{product}：{amount}{converted}",
     "pay-log-v2.price-source": "参考价整理自历史公开资料，非实时商店报价",
     "pay-log-v2.price-archive": "当前采用 {date} 历史旧价资料，非当前商店报价",
-    "pay-log-v2.compare-footer": "统一按本次参考汇率换算，非购买日汇率，不可用于推断实际扣款；参考价可能因平台、税费及折扣变化"
+    "pay-log-v2.compare-footer": "统一按本次参考汇率换算，非购买日汇率，不可用于推断实际扣款；参考价可能因平台、税费及折扣变化",
+    "panel.traveler-enhanced.anemoCharged": "风旋强化重击（每段额外60%攻击）",
+    "panel.traveler-enhanced.anemoPyro": "风旋附加火元素剑风（单次）",
+    "panel.traveler-enhanced.anemoHydro": "风旋附加水元素剑风（单次）",
+    "panel.traveler-enhanced.anemoElectro": "风旋附加雷元素剑风（单次）",
+    "panel.traveler-enhanced.anemoCryo": "风旋附加冰元素剑风（单次）",
+    "panel.traveler-enhanced.geoCharged": "岩坠强化重击（每段额外120%攻击）",
+    "panel.traveler-enhanced.electroCharged": "雷岚强化重击（每段额外100%攻击）",
+    "panel.traveler-enhanced.electroAftershock": "雷岚额外落雷（单次）",
+    "panel.traveler-enhanced.dendroCharged": "草惠强化重击（每段额外80%攻击）",
+    "panel.traveler-enhanced.dendroLotus": "草惠蔓草莲台爆炸（单次）",
+    "panel.traveler-enhanced.hydroChargedHigh": "水狱强化重击（生命≥50%）",
+    "panel.traveler-enhanced.hydroChargedLow": "水狱强化重击（生命<50%）",
+    "panel.traveler-enhanced.hydroHeal": "水狱低生命命中治疗（单次）",
+    "panel.traveler-enhanced.pyroCharged": "火噬强化重击（夜魂性质）",
+    "panel.traveler-enhanced.cryoCharged": "冰凝普通冰元素强化重击",
+    "panel.traveler-enhanced.assumeAnemo": "至少两种元素的晨风之刃就绪，重击两段均命中。不计附加剑风，冷却15秒，不模拟循环。",
+    "panel.traveler-enhanced.assumeGeo": "两段命中：3层古岩重击估算；15秒CD，不模拟叠层与循环。",
+    "panel.traveler-enhanced.assumeElectro": "两段命中：3层万雷重击估算；3秒落雷单列，15秒CD，不模拟循环。",
+    "panel.traveler-enhanced.assumeDendro": "两段命中：3层兰草重击估算；4/8秒莲台单次单列，15秒CD，不模拟循环。",
+    "panel.traveler-enhanced.assumeHydro": "两段命中：3层众水重击估算；≥50%/<50%生命分列，15秒CD，不模拟循环。",
+    "panel.traveler-enhanced.assumePyro": "两段命中：2层圣火重击估算；带夜魂性质，15秒CD，不模拟循环。",
+    "panel.traveler-enhanced.assumeCryo": "3层凝冰之刃就绪，重击两段均命中，每段额外计入140%攻击力。普通冰伤、辉映星超导、辉映星扩散互不叠加。星扩散按既有模型的高档系数3估算。冷却15秒，不模拟循环。",
+    "panel.traveler-enhanced.conditionNote": "触发条件：{condition}",
+    "panel.traveler-enhanced.attributeAssumptions": "属性假设：任务永久属性和元素共鸣属性沿用原有估值。增强被动列表不提供各元素共鸣历史。",
+    "panel.traveler-enhanced.cryoStellarSwirl": "冰凝·辉映星扩散（两段）"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {
@@ -4654,6 +4683,9 @@
     "panel.seven-saints-deck-card.details": {
       "deckLabel": "牌组标签",
       "pageLabel": "页码标签"
+    },
+    "panel.traveler-enhanced.conditionNote": {
+      "condition": "当前元素强化重击的触发条件与单次估算范围"
     }
   }
 }

@@ -162,7 +162,7 @@ export async function originalProfileData(snapshot: PanelSnapshot, avatar: Panel
   const gameWeapon = weapon?.weaponType || text(meta?.weapon);
   return {
     arkProfile: Object.fromEntries(["id", "name", "level", "promote", "cons", "talent", "weapon", "artis"].map(key => [key, avatar[key as keyof typeof avatar]])), arkCharacterId: avatar.id, original, scale: 4, uid: snapshot.uid, elem: avatar.elem, changeProfile: change, snapshotNotice,
-    data: { name: avatar.name, abbr: text(meta?.abbr) || avatar.name, cons: avatar.cons ?? 0,
+    data: { name: avatar.name, abbr: avatar.id === 10000005 || avatar.id === 10000007 ? avatar.name : text(meta?.abbr) || avatar.name, cons: avatar.cons ?? 0,
       level: avatar.level, talent: { a, e, q }, dataSource: sourceLabel ?? sourceNames[avatar._source] ?? avatar._source,
       updateTime: avatar._time ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short" }).format(avatar._time) : "",
       costumeSplash, gallerySplash, imgs: { a: gameWeapon ? resource("common", "item", `atk-${gameWeapon}.webp`) : "",

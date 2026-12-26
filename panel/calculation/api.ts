@@ -4,7 +4,7 @@ import collection from '../lolomi/compat.ts';
 import type {DamageFunctionInputs} from '../miao/damage/DmgCalc.ts';
 import type {DamageResult,DynamicDamage,Params} from '../miao/damage/rule-types.ts';
 export interface CalculationScope extends DamageFunctionInputs {
- readonly reaction?: {factor?: (element:string,talent:string|false,params:Params|false,characterElement:string)=>number; mastery?: (element:string,mastery:number)=>number; share?:boolean};
+ readonly reaction?: {factor?: (element:string,talent:string|false,params:Params|false,characterElement:string)=>number|undefined; mastery?: (element:string,mastery:number)=>number; share?:boolean};
  readonly includeFlatBase?:boolean;
  readonly reactionAliases?:Readonly<Record<string,string>>;
 }

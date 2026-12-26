@@ -6,7 +6,8 @@ const $t = createTextTranslator("genshin", messageCatalog.messages);
 import type { TrialTitleMode } from "../../../lib/panel-trial-display.ts";
 import DmgAttr from "./miao/damage/DmgAttr.ts";
 import DmgCalc from "./miao/damage/DmgCalc.ts";
-import type { RefinementLevels } from "./miao/damage/rule-types.ts";
+import type { CharacterRule, RefinementLevels } from "./miao/damage/rule-types.ts";
+import { resolveTravelerEnhancedRule, type TravelerEnhancedLabels } from "./traveler-enhanced-rules.ts";
 import { Meta as damageAttributes } from "./miao/damage/compat.ts";
 import artifactSource from "./miao/damage/artifact-rules.ts";
 import swordRules from "./miao/damage/sword.ts";
@@ -48,6 +49,8 @@ interface Formula {
   readonly talent?: string;
   readonly cons?: number;
   readonly isStatic?: boolean;
+  readonly enhancedProudSkillId?: number;
+  readonly enhancedNotice?: string;
 }
 interface Rule {
   readonly createdBy?: string;
@@ -68,6 +71,32 @@ const weapons: Readonly<Record<string, readonly Buff[] | Buff>> = Object.assign(
   ...[swordRules, bowRules, catalystRules, claymoreRules, polearmRules].map(factory => factory(step, constant)));
 const weaponClass: Readonly<Record<string, string>> = { sword: $t("panel.damage.text_672bf41f03"), claymore: $t("panel.damage.text_3db03533c2"), polearm: $t("panel.damage.text_b4cc81a2da"), bow: $t("panel.damage.text_d97da89d3d"), catalyst: $t("panel.damage.text_8f83d07fae") };
 const elementNames: Readonly<Record<string, string>> = { pyro: $t("panel.damage.text_d4cfe8c82c"), hydro: $t("panel.damage.text_327b54d04f"), anemo: $t("panel.damage.text_be65bd5518"), electro: $t("panel.damage.text_5de1b913e7"), dendro: $t("panel.damage.text_91b246b5db"), cryo: $t("panel.damage.text_ce1b850700"), geo: $t("panel.damage.text_9638a2a0f9") };
+
+const travelerEnhancedLabels: TravelerEnhancedLabels = {
+  anemoCharged: $t("panel.traveler-enhanced.anemoCharged"),
+  anemoPyro: $t("panel.traveler-enhanced.anemoPyro"),
+  anemoHydro: $t("panel.traveler-enhanced.anemoHydro"),
+  anemoElectro: $t("panel.traveler-enhanced.anemoElectro"),
+  anemoCryo: $t("panel.traveler-enhanced.anemoCryo"),
+  geoCharged: $t("panel.traveler-enhanced.geoCharged"),
+  electroCharged: $t("panel.traveler-enhanced.electroCharged"),
+  electroAftershock: $t("panel.traveler-enhanced.electroAftershock"),
+  dendroCharged: $t("panel.traveler-enhanced.dendroCharged"),
+  dendroLotus: $t("panel.traveler-enhanced.dendroLotus"),
+  hydroChargedHigh: $t("panel.traveler-enhanced.hydroChargedHigh"),
+  hydroChargedLow: $t("panel.traveler-enhanced.hydroChargedLow"),
+  hydroHeal: $t("panel.traveler-enhanced.hydroHeal"),
+  pyroCharged: $t("panel.traveler-enhanced.pyroCharged"),
+  cryoCharged: $t("panel.traveler-enhanced.cryoCharged"),
+  cryoStellarSwirl: $t("panel.traveler-enhanced.cryoStellarSwirl"),
+  assumeAnemo: $t("panel.traveler-enhanced.assumeAnemo"),
+  assumeGeo: $t("panel.traveler-enhanced.assumeGeo"),
+  assumeElectro: $t("panel.traveler-enhanced.assumeElectro"),
+  assumeDendro: $t("panel.traveler-enhanced.assumeDendro"),
+  assumeHydro: $t("panel.traveler-enhanced.assumeHydro"),
+  assumePyro: $t("panel.traveler-enhanced.assumePyro"),
+  assumeCryo: $t("panel.traveler-enhanced.assumeCryo"),
+};
 
 export function hasGenshinDamageRule(id: number, name: string): boolean {
   const names = travelerIds.has(id) ? Object.keys(elementNames).map(element => $t("panel.damage.text_6a390a0ddd", { "element": element })) : [name];
@@ -345,6 +374,9 @@ async function panelInputs(avatar: PanelAvatar, theme: PanelTheme, engine?: Dama
   const inherited = Object.hasOwn(formulas, name) ? formulas[name]!() : undefined;
   let rule = (selected as Rule | undefined) ?? inherited;
   if (!rule) throw new Unavailable($t("panel.damage.text_fda9dda0c5"));
+  if (travelerIds.has(avatar.id)) {
+    rule = resolveTravelerEnhancedRule(avatar, rule as unknown as CharacterRule, travelerEnhancedLabels) as unknown as Rule;
+  }
 
   const tables = selectEngine ? await panelTables(theme, avatar, name, catalog) : await sourceData(theme, avatar, name);
   const gear = equipment(avatar);
@@ -557,7 +589,10 @@ function prepareCalculationContext(avatar: PanelAvatar, theme: PanelTheme, input
     const narrated = typeof result?.avg === "string" ? text(result.avg)
       : note ? Object.entries(note).flatMap(([name, count]) => typeof count === "number" ? [`${name}×${count}`] : []).join("、") || $t("panel.damage.text_907a406be1")
       : undefined;
-    return { ds, msg, average: resultValue(result?.avg) ?? (result?.type === "text" ? narrated : undefined), crit: resultValue(result?.dmg), unit: result?.unit === "%" ? "%" as const : undefined };
+    const notices = [...msg];
+    if (travelerIds.has(avatar.id)) notices.push($t("panel.traveler-enhanced.attributeAssumptions"));
+    if (formula.enhancedNotice) notices.push($t("panel.traveler-enhanced.conditionNote", { condition: formula.enhancedNotice }));
+    return { ds, msg: notices, average: resultValue(result?.avg) ?? (result?.type === "text" ? narrated : undefined), crit: resultValue(result?.dmg), unit: result?.unit === "%" ? "%" as const : undefined };
   }
   return {calc,calculate,base,defaults,defaultIdx,defaultKey,rule,talent,talentData,archiveMeta,starting,environment:{talent,starting,allBuffs,native,modifierAliases}};
 }
