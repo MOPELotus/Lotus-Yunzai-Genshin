@@ -118,3 +118,10 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 ### gcsim
 
 本集成调用独立且未修改的官方 gcsim CLI v2.52.1，源码固定于 [https://github.com/genshinsim/gcsim/tree/f562f01bdb2e4caadcf0ce70faf0a0a03aa79a3b](https://github.com/genshinsim/gcsim/tree/f562f01bdb2e4caadcf0ce70faf0a0a03aa79a3b)（linux_amd64 下载校验 SHA256：`4791935c078e2db61735dac835305438af15258a82465a23b115faa073cd6025`）。gcsim 采用 AGPL-3.0-or-later 许可并保留旧版 MIT notice，安装流程会一并保留 `LICENSE` 与 `LICENSE-MIT`。固定雷国轴复用同 SHA 下 `scripts/wasmbench/configs/raiden_national.txt` 的动作与目标配置，不包含其示例配装；名称与属性映射表来自同 SHA 下 `ui/packages/ui/src/data` 与 localization `names.dm.json`。圣遗物主词条沿用当前 Miao `artifactStatRecord` 公式投影重建，存在公式与显示舍入差异，结果仅供参考，不代表游戏实战表现。
+
+
+### 原神充值记录
+
+本扩展使用官方客服（csc）授权查询本人绑定的原神国服/国际服流水，更新操作仅在私聊进行，支持通过已有登录状态自动获取授权或由用户手动提供官方查询链接；本地不保存授权票据，存档仅保留日期、类别、商品说明与数量，原始逐条记录按需合并去重，战令通过单独接口获取且不从原石奖励反推。金额为基于地区参考价的估算值，非实际扣款或终身消费，未识别记录仅保留计数不计入金额，旧档案保持只读兼容。国际服支持选择 USD/JPY 等币种并展示本币参考价，可通过 Frankfurter 参考汇率估算人民币，汇率获取失败时回退显示原币。国际服参考价数据参考自 kissnavel/genshin 固定提交 1a9d02a188c51fa9f1a5d29c6d2da32c78894c3f，相关接口路径另参考提交 0bfd3a06fac6b4673ed6b0131b91f612041cfeca 与 1399b8cb7f524f8c47da286e126ed123a0cb0b40；实现为独立编写，仅参考协议端点与商品事实数据，未复制来源代码。当前版本尚未经过真实账号探测验证。使用说明见 [https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)。
+
+经核查 kissnavel/genshin 固定提交（[1a9d02a](https://github.com/kissnavel/genshin/tree/1a9d02a188c51fa9f1a5d29c6d2da32c78894c3f)）的完整 Git 树，其中未见 LICENSE 文件且 package.json 未包含 license 字段，因此该参考来源的许可状态未予明确。本次 Lotus-Yunzai 原神充值代码均为独立编写，仅参考该来源记录的官方端点、公开响应字段及地区商品参考价事实而未复制其源代码、前端或素材（亦不声称已获额外授权），该事实性参考与本仓库现有许可声明的保留相互区分。

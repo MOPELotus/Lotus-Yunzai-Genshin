@@ -1,0 +1,281 @@
+{
+  "TRY": {
+    "prices": [
+      29.99,
+      149.99,
+      459.99,
+      919.99,
+      1499.99,
+      2999.99,
+      149.99,
+      299.99,
+      599.99
+    ],
+    "source": {
+      "kind": "archive",
+      "url": "https://stardb.gg/zh-cn/posts/oneiric-shard-prices",
+      "date": "2024-07-10"
+    }
+  },
+  "JPY": {
+    "prices": [
+      120,
+      610,
+      1840,
+      3680,
+      6100,
+      12000,
+      610,
+      1220,
+      2440
+    ],
+    "source": {
+      "kind": "verified",
+      "url": "https://gamewith.jp/zenless/456377"
+    }
+  },
+  "USD": {
+    "prices": [
+      0.99,
+      4.99,
+      14.99,
+      29.99,
+      49.99,
+      99.99,
+      4.99,
+      9.99,
+      19.99
+    ],
+    "upgrade": 11.99,
+    "source": {
+      "kind": "observed",
+      "url": "https://sdk.hoyoverse.com/payment/genshin/index.html",
+      "date": "2026-12-24"
+    }
+  },
+  "EUR": {
+    "prices": [
+      0.99,
+      4.99,
+      14.99,
+      29.99,
+      49.99,
+      99.99,
+      4.99,
+      9.99,
+      19.99
+    ],
+    "source": {
+      "kind": "verified",
+      "url": "https://buffget.com/news/genshin-impact-december-2026-calendar-7-3-livestream-times-7-2-deadlines-official-giveaways"
+    }
+  },
+  "KRW": {
+    "prices": [
+      1200,
+      5900,
+      19000,
+      37000,
+      65000,
+      119000,
+      5900,
+      12000,
+      25000
+    ],
+    "upgrade": 15000,
+    "source": {
+      "kind": "verified",
+      "url": "https://genshin-impact.fandom.com/wiki/Genesis_Crystal"
+    }
+  },
+  "IDR": {
+    "prices": [
+      16500,
+      81000,
+      255000,
+      489000,
+      815000,
+      1629000,
+      81000,
+      162000,
+      335000
+    ],
+    "source": {
+      "kind": "snapshot",
+      "url": "https://buffget.com/zh-CN/news/genshin-impact-8-percent-bonus-coupon-dec-15-2026-guide",
+      "date": "2026-11-27"
+    }
+  },
+  "PHP": {
+    "prices": [
+      55,
+      280,
+      830,
+      1670,
+      2800,
+      5500,
+      280,
+      560,
+      1110
+    ],
+    "source": {
+      "kind": "snapshot",
+      "url": "https://buffget.com/zh-CN/news/genshin-impact-8-percent-bonus-coupon-dec-15-2026-guide",
+      "date": "2026-11-27"
+    }
+  },
+  "BRL": {
+    "prices": [
+      4.9,
+      25.9,
+      76.9,
+      154.9,
+      254.9,
+      499.9,
+      25.9,
+      49.9,
+      99.9
+    ],
+    "source": {
+      "kind": "snapshot",
+      "url": "https://buffget.com/zh-CN/news/genshin-impact-8-percent-bonus-coupon-dec-15-2026-guide",
+      "date": "2026-11-27"
+    }
+  },
+  "HKD": {
+    "prices": [
+      8,
+      38,
+      118,
+      228,
+      388,
+      788,
+      38,
+      78,
+      158
+    ],
+    "source": {
+      "kind": "combined",
+      "url": "https://stardb.gg/zh-cn/posts/oneiric-shard-prices"
+    }
+  },
+  "TWD": {
+    "prices": [
+      33,
+      170,
+      490,
+      990,
+      1690,
+      3290,
+      170,
+      330,
+      670
+    ],
+    "source": {
+      "kind": "combined",
+      "url": "https://stardb.gg/zh-cn/posts/oneiric-shard-prices"
+    }
+  },
+  "THB": {
+    "prices": [
+      35,
+      179,
+      549,
+      1100,
+      1800,
+      3700,
+      179,
+      349,
+      729
+    ],
+    "source": {
+      "kind": "verified",
+      "url": "https://beta.byteside.one/gaming/fillup-compare-genshin/"
+    }
+  },
+  "MYR": {
+    "prices": [
+      3.9,
+      19.9,
+      59.9,
+      129.9,
+      199.9,
+      399.9,
+      19.9,
+      39.9,
+      79.9
+    ],
+    "source": {
+      "kind": "verified",
+      "url": "https://genshin-impact.fandom.com/wiki/Genesis_Crystal"
+    }
+  },
+  "SGD": {
+    "prices": [
+      1.48,
+      6.98,
+      21.98,
+      44.98,
+      68.98,
+      148.98,
+      6.98,
+      14.98,
+      29.98
+    ],
+    "source": {
+      "kind": "combined",
+      "url": "https://genshin-impact.fandom.com/wiki/Genesis_Crystal?diff=1367519&oldid=1367350"
+    }
+  },
+  "GBP": {
+    "prices": [
+      0.99,
+      4.99,
+      14.99,
+      29.99,
+      49.99,
+      99.99,
+      4.99,
+      9.99,
+      19.99
+    ],
+    "source": {
+      "kind": "verified",
+      "url": "https://zenless-zone-zero.fandom.com/wiki/Monochrome_Market#Regional_Pricing"
+    }
+  },
+  "AUD": {
+    "prices": [
+      1.49,
+      7.99,
+      22.99,
+      46.99,
+      79.99,
+      159.99,
+      7.99,
+      14.99,
+      29.99
+    ],
+    "source": {
+      "kind": "combined",
+      "url": "https://genshin-impact.fandom.com/wiki/Genesis_Crystal?commentId=4400000000000513748#AUD_-_PC"
+    }
+  },
+  "RUB": {
+    "prices": [
+      99,
+      449,
+      1390,
+      2790,
+      4690,
+      8990,
+      449,
+      899,
+      1790
+    ],
+    "source": {
+      "kind": "verified",
+      "url": "https://zenless-zone-zero.fandom.com/wiki/Monochrome_Market#Regional_Pricing"
+    }
+  }
+}

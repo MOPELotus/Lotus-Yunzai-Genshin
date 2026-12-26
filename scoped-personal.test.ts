@@ -44,7 +44,7 @@ test('opaque payment authorization persists privately, isolates conversations an
   const {lockFile}=await import('../../lib/file-lock.ts');
   const run=createGenshinPayLogCommand(scope.store,lifecycle.signal,{activeDirectory:join(directory,'ledger'),scopedOwner:scope,lockFile,fetchPurchases:async(_auth,uid,verify)=>{calls++;if(revoke)current=false;await verify();return {uid,crystal:1,monthData:[{month:'12月',payNum:[0,1,0,0,0,0,0,0]}]};},render:async()=>{throw Error('text fixture');}});
   const context={message_type:'private',profileOwner:scope};
-  const authorization={kind:'authorize',profileId:1,authorization:'fixture'} as const;
+  const authorization={kind:'authorize',profileId:1,authorization:'fixture',authorizationBiz:'hk4e_cn'} as const;
   expect(await run(authorization,context)).toContain('12月');
   expect(await run({kind:'read',profileId:1},context)).toContain('12月');
   expect(await run({kind:'update',profileId:1},{...context,profileOwner:other})).toContain('授权');

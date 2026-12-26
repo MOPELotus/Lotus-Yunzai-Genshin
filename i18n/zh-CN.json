@@ -587,6 +587,10 @@
     "panel.team-gcsim": {
       "description": "Lotus-Yunzai 本地队伍伤害",
       "source": "plugins/genshin/panel/team-gcsim/text.ts"
+    },
+    "pay-log-v2": {
+      "description": "原神充值记录",
+      "source": "plugins/genshin/pay-log-command.ts"
     }
   },
   "messages": {
@@ -3067,7 +3071,34 @@
     "panel.team-gcsim.timeline": "样例过程（{seed}）：{actions}",
     "panel.team-gcsim.profile": "本人档案 {profileId} · UID {uid}",
     "panel.team-gcsim.ready": "gcsim {version} 已安装并校验：{path}",
-    "panel.team-gcsim.help": "https://www.lotusshared.cn/yunzai/"
+    "panel.team-gcsim.help": "https://www.lotusshared.cn/yunzai/",
+    "pay-log-v2.title": "原神充值记录",
+    "pay-log-v2.month": "空月祝福",
+    "pay-log-v2.pass": "珍珠纪行",
+    "pay-log-v2.premium": "珍珠之歌",
+    "pay-log-v2.upgrade": "纪行升级（珍珠纪行升珍珠之歌）",
+    "pay-log-v2.tier": "{amount} 创世结晶",
+    "pay-log-v2.unknown": "另有 {count} 条未识别记录，已保留存档但未计入金额",
+    "pay-log-v2.reference": "金额为地区参考价估算，非实际扣款或终身消费",
+    "pay-log-v2.legacy": "旧账本不含年份，不与逐条流水直接相加",
+    "pay-log-v2.currency": "当前国际服参考币种：{currency}",
+    "pay-log-v2.currency-list": "可选参考币种：{currencies}",
+    "pay-log-v2.currency-invalid": "不支持的币种",
+    "pay-log-v2.currency-cn": "国服按人民币标价估算，币种设置仅适用于本人国际服角色",
+    "pay-log-v2.rate": "参考汇率：1 {currency} ≈ {rate} CNY（报价日 {date}，来源 Frankfurter）",
+    "pay-log-v2.rate-unavailable": "汇率暂不可用，仅显示 {currency} 参考估价",
+    "pay-log-v2.total": "原神充值记录（UID {uid}），参考合计 {amount}；含 {unknown} 条未识别记录",
+    "pay-log-v2.detail": "{product}：{count}次 · {amount}",
+    "pay-log-v2.wrong-link": "客服链接的游戏或区服与当前原神角色不匹配",
+    "pay-log-v2.authorization-failed": "无法获取客服授权，请重新登录本人账号或在私聊发送有效的官方客服查询链接",
+    "pay-log-v2.updated": "流水更新于 {date}",
+    "pay-log-v2.no-records": "本次没有可识别充值商品，已保留 {count} 条未识别记录",
+    "pay-log-v2.footer": "Lotus-Yunzai · 原神",
+    "pay-log-v2.rate-title": "各地区参考价汇率对比",
+    "pay-log-v2.price-row": "{product}：{amount}{converted}",
+    "pay-log-v2.price-source": "参考价整理自历史公开资料，非实时商店报价",
+    "pay-log-v2.price-archive": "当前采用 {date} 历史旧价资料，非当前商店报价",
+    "pay-log-v2.compare-footer": "统一按本次参考汇率换算，非购买日汇率，不可用于推断实际扣款；参考价可能因平台、税费及折扣变化"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {
