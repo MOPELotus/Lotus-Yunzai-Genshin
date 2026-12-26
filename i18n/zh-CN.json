@@ -575,6 +575,10 @@
     "mimo": {
       "description": "MIMO",
       "source": "plugins/genshin/mimo-command.ts"
+    },
+    "hutao-desktop": {
+      "description": "原神：胡桃云桌面授权与抽卡同步",
+      "source": "plugins/genshin/hutao-desktop-command.ts"
     }
   },
   "messages": {
@@ -2977,7 +2981,28 @@
     "mimo.profileChanged": "检测到档案、活动版本或服务器角色信息已发生变化，本次绑定已自动取消，请重新发起。",
     "mimo.alreadyBound": "当前活动已绑定您的角色 UID {uid}（服务器：{server}），无需重复绑定。",
     "mimo.otherBound": "当前 MIMO 活动已绑定其他角色，本功能不提供覆盖绑定，请前往 HoYoLAB 官方页面进行管理。",
-    "mimo.unknownOutcome": "提交绑定请求后网络结果不明，系统不会自动重试。请先发送 #原神MIMO 查询当前绑定状态，避免重复操作。"
+    "mimo.unknownOutcome": "提交绑定请求后网络结果不明，系统不会自动重试。请先发送 #原神MIMO 查询当前绑定状态，避免重复操作。",
+    "hutao-desktop.privateOnly": "此操作仅限本人可信私聊，不支持群聊或代操作。帮助：[https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)",
+    "hutao-desktop.unconfigured": "管理员尚未配置已注册的胡桃云 OAuth 客户端或 HTTPS 回调地址，暂无法发起授权。帮助：[https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)",
+    "hutao-desktop.authorize": "请在浏览器打开以下第三方胡桃云 OAuth 授权地址（5 分钟内有效）：\n{url}\n\n此授权支持 identity、profile、gacha.read、gacha.upload 权限，请先在授权页核对权限范围。\n授权完成后，请回到当前私聊发送以下命令：\n#原神胡桃云回调 <完整回调URL> 档案{profileId}",
+    "hutao-desktop.authorized": "已完成胡桃云桌面授权，本地会话已保存。帮助：[https://www.lotusshared.cn/yunzai/](https://www.lotusshared.cn/yunzai/)",
+    "hutao-desktop.loggedOut": "已清除本地胡桃云会话。请注意，此操作不会自动撤销服务端授权。",
+    "hutao-desktop.noSession": "当前尚未授权胡桃云，请先私聊发送 #原神胡桃云授权。",
+    "hutao-desktop.callback": "回调链接无效、状态不匹配或已过期，请重新发送 #原神胡桃云授权 获取新链接。",
+    "hutao-desktop.busy": "当前已有胡桃云相关操作正在进行，请稍候再试。",
+    "hutao-desktop.reauthorize": "授权令牌已失效，请重新发送 #原神胡桃云授权 完成授权。",
+    "hutao-desktop.rateLimit": "请求过于频繁，请等待 {seconds} 秒后再试。",
+    "hutao-desktop.scope": "当前授权权限不足，请重新发送 #原神胡桃云授权 并确认授予所需权限。",
+    "hutao-desktop.entitlement": "当前胡桃云账号没有抽卡记录上传权益，无法执行上传。",
+    "hutao-desktop.unavailable": "胡桃云服务暂时不可用或请求失败，请稍后重试。",
+    "hutao-desktop.invalid": "胡桃云响应或抽卡记录格式异常，操作已中止，未改动本地档案。",
+    "hutao-desktop.noRecords": "当前绑定 UID 没有可同步的抽卡记录。",
+    "hutao-desktop.downloaded": "UID {uid} 抽卡记录下载合并完成：本次新增 {added} 条，当前总计 {total} 条。\n说明：仅支持合并原生既有四池（角色、武器、集录、常驻）；初行者记录不会导入或删除，将继续保留在云端。",
+    "hutao-desktop.uploaded": "已上传 UID {uid} 的抽卡记录：云端保存 {saved} 条，本次发送 {sent} 条。",
+    "hutao-desktop.changed": "操作期间档案或授权会话已变更，为保证数据一致，本次操作已停止。",
+    "hutao-desktop.failed": "本次胡桃云操作失败，请稍后重试或检查授权状态。",
+    "hutao-desktop.feature": "原神：胡桃云桌面授权与抽卡同步",
+    "hutao-desktop.partialUpload": "UID {uid} 本次计划上传 {total} 条记录（每批最多 5000 条，非原子操作），因部分批次失败未能全部完成：此前已确认发送 {sent} 条、云端确认新增 {saved} 条，失败批次的服务端处理结果可能未知。请先核对云端记录后再重试。"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

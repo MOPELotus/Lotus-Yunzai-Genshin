@@ -103,3 +103,8 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 ### MIMO
 
 本功能协议参考自 MIT 协议开源项目 seriaati/genshin.py，固定提交为 3ea001fa140216c873b4b426e965705e78b62c6d（实际功能提交 cb88c3450e9f3ffb770b26c623ed11f29ce540e2），涉及文件包括 hoyolab.py、routes.py、models/hoyolab/mimo.py 与 record.py，沿用宿主已保留的 [genshin.py 许可](../../packages/hoyo-client/LICENSE-genshin-py)。实际仅采用原神国际服 HoYoLAB Traveling Mimo / Hilichurl's Workshop 服务器列表读取、本人角色查询及显式账号绑定协议，复用已有已验证本人国际服活动 LToken Cookie，通过正常 HTTPS 通信且不实现新签名。未采用任务领奖、商店兑换或购买相关协议，也不修改普通原神已选角色。验证方面，公共服务器列表 GET 接口已实测返回 200（retcode 0）且四个服务器获取成功；账号状态与选服逻辑已通过 fixture 验证，本轮未执行真实账号绑定写入。
+
+
+### Hutao Desktop OAuth
+
+本功能参考 MIT 协议项目 BTMuli/TeyvatGuide（固定 SHA：`ffaad5f11f3bb2c648e605952544f0d8e29a71f5`）中 `src-tauri/src/hutao/mod.rs`、`src-tauri/src/hutao/login.rs` 与 `src/plugins/Hutao/request/desktopGachaReq.ts` 的协议实现，采用原生方式重新编写，未复制桌面端前端代码。实现不复用来源项目的 `client_id`，仅在管理员配置自有已注册的 `client_id` 与 HTTPS `redirect` 后启用。权限范围仅涵盖身份、资料与抽卡读取/上传（`identity`、`profile`、`gacha.read`、`gacha.upload`），不包含删除权限。接口地址为 [https://homa.snapgenshin.cn/api/desktop-auth](https://homa.snapgenshin.cn/api/desktop-auth)。抽卡合并仅支持原生现有四池（角色、武器、集录、常驻），初行者记录保留在云端。当前仅完成模拟协议与归档测试，尚未配置已注册的自有客户端或进行真实用户授权，线上服务仍待验证。

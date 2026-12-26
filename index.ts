@@ -74,6 +74,7 @@ import { matchesTeamDamage } from "./panel/team-damage-command.ts";
 import { createSevenSaintsDeckQuery, matchSevenSaintsCollection, matchSevenSaintsDecks } from "./panel/seven-saints-decks.ts";
 import { createSevenSaintsBattleQuery, matchSevenSaintsBattle } from "./panel/seven-saints-battle.ts";
 import { createGenshinMimoCommand, matchGenshinMimo } from "./mimo-command.ts";
+import { createHutaoDesktopCommand, matchHutaoDesktopCommand } from "./hutao-desktop-command.ts";
 import { readPanelTheme } from "./panel/theme.ts";
 import { fileURLToPath } from "node:url";
 import { gameCommandProfileId, createProfileStore, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
@@ -226,6 +227,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const profiles = profileScope?.store ?? createProfileStore(Bun.env.LOTUS_PROFILE_DIR || undefined);
   const callerDefaults = profileScope ? createGameProfileDefaults(join(profileScope.dataRoot!, "game-profile-defaults"), profiles, lockFile, { profileScope }) : undefined;
   const history = createGenshinGachaHistoryStore(privatePath(historyDirectory, "gacha"), lockFile, profileScope);
+  const hutaoDesktop = createHutaoDesktopCommand(profiles, history, signal, { lockFile,
+    ...(profileScope ? { directory: privatePath("", "hutao-desktop"), scopedOwner: profileScope } : {}) });
   const achievements = createAchievementCommand(profiles, lockFile, signal, privateAchievements ? { store: createAchievementProgressStore(privateAchievements, [], lockFile, profileScope) } : undefined);
   const client = createProfileHoyoClient(profiles, hoyoTransport);
   const monthlyArchive = createGenshinMonthlyArchive(privatePath(Bun.env.LOTUS_GENSHIN_MONTHLY_DIR?.trim() || monthlyDirectory, "monthly"),
@@ -469,6 +472,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
       if (matchSevenSaintsDecks(message)) return [$t("index.text_64ed1003b7")];
       if (matchSevenSaintsBattle(message)) return [$t("panel.seven-saints-battle.title")];
       if (matchGenshinMimo(message)) return ["MIMO"];
+      if (matchHutaoDesktopCommand(message)) return [$t("hutao-desktop.feature")];
       if (matchesTeamDamage(message)) return [$t("index.text_9d41e63acf")];
       if (matchGenshinTalentRefresh(message)) return [$t("index.text_5131435b74")];
       if (panelImageCommand(message)) return [$t("index.text_9dc1cfb9d1")];
@@ -549,6 +553,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
       if (sevenSaintsRecord) return sevenSaintsBattle(sevenSaintsRecord, context);
       const mimoCommand = matchGenshinMimo(context.normalizedMessage);
       if (mimoCommand) return mimo(mimoCommand, context);
+      const hutaoDesktopCommand = matchHutaoDesktopCommand(context.normalizedMessage);
+      if (hutaoDesktopCommand) return hutaoDesktop(hutaoDesktopCommand, context);
       if (matchesTeamDamage(context.normalizedMessage)) return teamDamage(context.normalizedMessage, context);
       const talent = matchGenshinTalentRefresh(context.normalizedMessage);
       if (talent) return refreshTalent(talent, context);
