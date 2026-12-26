@@ -17,6 +17,7 @@ import { decodeGenshinShowcaseResponse } from "./showcase-reader.ts";
 import type { createGroupPanelRank, GroupRankContext } from "./group-rank.ts";
 import { readPanel, type PanelSnapshot } from "./model.ts";
 import { equipmentSnapshotDigest, type createEquipmentSnapshotStore } from "./snapshot-store.ts";
+import { genshinSnapshotFeatureEnabled, type SnapshotFeatureContext } from "./snapshot-settings.ts";
 
 const showcase = /^#(?:原神)?\s*(?:展板|备用)\s*(?:全部面板更新|更新全部面板|获取游戏角色详情|更新面板|面板更新)\s*(?:((?:18|[1-9])\d{8})(?:\s+(?:档案|profile)\s*([1-9]\d{0,2}))?|(?:(?:档案|profile)\s*)?([1-9]\d{0,2}))?$/iu;
 const reserved = /^#(?:原神)?\s*(?:展板|备用)\s*(?:全部面板更新|更新全部面板|获取游戏角色详情|更新面板|面板更新)/u;
@@ -38,7 +39,7 @@ export function matchGenshinShowcase(message: string) {
   if (characterName) return { characterName, uid: undefined, profileId: gameCommandProfileId("gs", named?.[2]), explicitProfile: !!named?.[2] };
 }
 
-interface ShowcaseContext extends GroupRankContext {
+interface ShowcaseContext extends GroupRankContext, SnapshotFeatureContext {
   readonly profileOwner?: ScopedBusinessIdentity;
   readonly privateCredentialSignal?: AbortSignal;
   reply(text: string): unknown;
@@ -54,6 +55,7 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
   readSelector = readGenshinShowcaseServer,
   groupRank,
   equipmentHistory,
+  snapshotEnabled = genshinSnapshotFeatureEnabled,
   theme = readPanelTheme,
   render = renderPanelList,
   now = Date.now,
@@ -64,6 +66,7 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
   readonly groupRank?: Pick<ReturnType<typeof createGroupPanelRank>, "register">;
   readonly equipmentHistory?: { readonly snapshots: ReturnType<typeof createEquipmentSnapshotStore>;
     readPanel(qq: string, uid: string, assets: PanelTheme, includeRoster: boolean, account: string): Promise<PanelSnapshot | undefined> };
+  readonly snapshotEnabled?: (context: SnapshotFeatureContext) => boolean | Promise<boolean>;
   readonly theme?: typeof readPanelTheme; readonly render?: typeof renderPanelList;
   readonly now?: () => number;
 } = {}) {
@@ -118,7 +121,8 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
         const inherited = mergeGenshinShowcase(local, readPanel(target.uid, previous, assets));
         const next = mergeGenshinShowcase(local, snapshot);
         if (inherited && next && Object.keys(inherited.avatars).length && equipmentSnapshotDigest(inherited) !== equipmentSnapshotDigest(next)) {
-          await equipmentHistory.snapshots.save(qq, inherited, assets, baseline.discarded, "auto", `auto-${requestedAt}`, requestedAt, verify);
+          await equipmentHistory.snapshots.capture(qq, inherited, assets, baseline.discarded, `auto-${requestedAt}`, requestedAt, verify,
+            { enabled: () => snapshotEnabled(context) });
         }
       } : undefined);
       if (!written) return $t("panel.showcase-command.text_835aee3e29");

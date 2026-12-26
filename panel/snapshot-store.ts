@@ -20,12 +20,25 @@ export interface EquipmentSnapshot {
 }
 
 export class EquipmentSnapshotError extends Error {
-  constructor(readonly code: "full" | "name" | "corrupt" | "empty") { super(`equipment-snapshot-${code}`); }
+  constructor(readonly code: "full" | "name" | "corrupt" | "empty" | "disabled") { super(`equipment-snapshot-${code}`); }
+}
+export interface EquipmentSnapshotGuards {
+  readonly enabled?: () => boolean | Promise<boolean>;
+  readonly autoSaveEnabled?: () => boolean | Promise<boolean>;
 }
 const validName = (name: string) => name.length >= 1 && [...name].length <= 20 && !/[\p{C}\s/\\]/u.test(name);
 const stable = (value: unknown): unknown => Array.isArray(value) ? value.map(stable) : object(value)
   ? Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => [key, stable(v)])) : value;
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(stable(value))).digest("hex");
+
+// Legacy Miao exports can retain an upgraded piece's rolls after its slot is emptied.
+// The initial roll count is at most rarity - 1; upgrades add one roll every four levels.
+export function isSnapshotGhostArtifact(piece: PanelArtifact | undefined): boolean {
+  return !!piece && piece.attrIds.length > Math.max(1, piece.star - 1) + Math.floor(piece.level / 4);
+}
+export function cleanSnapshotArtifacts(artifacts: PanelAvatar["artis"]): PanelAvatar["artis"] {
+  return Object.fromEntries(Object.entries(artifacts).filter(([, piece]) => !isSnapshotGhostArtifact(piece)));
+}
 
 /** Only persist the normalized panel fields; request objects and credentials never enter the history. */
 export function equipmentSnapshotPanel(panel: PanelSnapshot): PanelSnapshot {
@@ -37,7 +50,7 @@ export function equipmentSnapshotPanel(panel: PanelSnapshot): PanelSnapshot {
       enhancedProudSkillList: readTravelerEnhancedProudSkills(avatar.id, avatar.enhancedProudSkillList),
       weapon: avatar.weapon && { name: avatar.weapon.name, level: avatar.weapon.level,
         promote: avatar.weapon.promote, affix: avatar.weapon.affix },
-      artis: Object.fromEntries(Object.entries(avatar.artis).map(([slot, piece]) => [slot, {
+      artis: Object.fromEntries(Object.entries(cleanSnapshotArtifacts(avatar.artis)).map(([slot, piece]) => [slot, {
         name: piece.name, set: piece.set, level: piece.level, star: piece.star, mainId: piece.mainId,
         attrIds: [...piece.attrIds], scoreReady: piece.scoreReady,
         properties: piece.properties?.map(row => ({ key: row.key, value: row.value, base: row.base, plus: row.plus })),
@@ -69,34 +82,45 @@ function decode(value: unknown, uid: string, catalog: PanelCatalog): EquipmentSn
     if (ids.has(row.id)) throw new EquipmentSnapshotError("corrupt");
     ids.add(row.id);
     const savedAvatars = object(object(row.panel)?.avatars);
+    const hadGhost = Object.values(panel.avatars).some(avatar => Object.values(avatar.artis).some(isSnapshotGhostArtifact));
     const avatars = Object.fromEntries(Object.entries(panel.avatars).map(([id, avatar]) => {
       const saved = object(savedAvatars?.[id]), levels = object(saved?.refreshedTalent);
       const refreshedTalent = levels && Object.fromEntries(talentKeys.flatMap(key => {
         const level = whole(levels[key], 20);
         return level === undefined ? [] : [[key, level]];
       }));
-      return [id, { ...avatar, refreshedTalent }];
+      return [id, { ...avatar, artis: cleanSnapshotArtifacts(avatar.artis), refreshedTalent }];
     }));
+    const historical = { ...panel, avatars };
     return { id: row.id, name: row.name, kind: row.kind, createdAt: row.createdAt,
-      boundary: row.boundary, digest: row.digest, panel: { ...panel, avatars } } as EquipmentSnapshot;
+      boundary: row.boundary, digest: hadGhost ? equipmentSnapshotDigest(historical) : row.digest, panel: historical } as EquipmentSnapshot;
   });
 }
 
-export function createEquipmentSnapshotStore(directory: string, lock: AcquireRoleArchiveLock, scopedOwner?: ScopedOwner) {
+export function createEquipmentSnapshotStore(directory: string, lock: AcquireRoleArchiveLock, scopedOwner?: ScopedOwner,
+  guards: EquipmentSnapshotGuards = {}) {
   const archive = createRoleJsonArchive(join(directory, "equipment-history"), lock, {
     subject: t("panel.snapshot.subject"), lockSuffix: "equipment-snapshots", maxBytes: 64 * 1024 * 1024, rejectNull: true, scopedOwner,
   });
-  return {
-    async list(qq: string, uid: string, catalog: PanelCatalog, boundary: number) {
-      return decode(await archive.read(qq, uid), uid, catalog).filter(row => row.boundary === boundary);
-    },
-    async save(qq: string, panel: PanelSnapshot, catalog: PanelCatalog, boundary: number, kind: EquipmentSnapshot["kind"],
-      name: string, createdAt: number, verify: () => Promise<void>) {
+  async function assertEnabled(kind: EquipmentSnapshot["kind"], operation: EquipmentSnapshotGuards) {
+    for (const policy of [guards, operation]) {
+      if (policy.enabled && await policy.enabled() !== true || kind === "auto" && policy.autoSaveEnabled && await policy.autoSaveEnabled() !== true) {
+        throw new EquipmentSnapshotError("disabled");
+      }
+    }
+  }
+  function guarded(kind: EquipmentSnapshot["kind"], operation: EquipmentSnapshotGuards, verify: () => Promise<void>) {
+    return async () => { await verify(); await assertEnabled(kind, operation); };
+  }
+  async function save(qq: string, panel: PanelSnapshot, catalog: PanelCatalog, boundary: number, kind: EquipmentSnapshot["kind"],
+    name: string, createdAt: number, verify: () => Promise<void>, operation: EquipmentSnapshotGuards = {}) {
+      await assertEnabled(kind, operation);
       if (!validName(name)) throw new EquipmentSnapshotError("name");
       const clean = equipmentSnapshotPanel(panel);
       if (!Object.keys(clean.avatars).length) throw new EquipmentSnapshotError("empty");
       const digest = equipmentSnapshotDigest(clean);
-      return archive.update<EquipmentSnapshot>({ qq, uid: panel.uid }, verify, raw => {
+      return archive.update<EquipmentSnapshot>({ qq, uid: panel.uid }, guarded(kind, operation, verify), async raw => {
+        await assertEnabled(kind, operation);
         const entries = decode(raw, panel.uid, catalog).filter(row => row.boundary === boundary);
         const latestAuto = entries.find(row => row.kind === "auto");
         if (kind === "auto" && latestAuto?.digest === digest) return { result: latestAuto };
@@ -106,9 +130,25 @@ export function createEquipmentSnapshotStore(directory: string, lock: AcquireRol
         const kept = [next, ...entries].filter(row => row.kind === "manual" || ++autos <= snapshotLimits.auto);
         return { document: { version: 1, uid: panel.uid, entries: kept }, result: next };
       });
+  }
+  return {
+    async list(qq: string, uid: string, catalog: PanelCatalog, boundary: number) {
+      return decode(await archive.read(qq, uid), uid, catalog).filter(row => row.boundary === boundary);
     },
-    async remove(qq: string, uid: string, catalog: PanelCatalog, boundary: number, ids: readonly string[], verify: () => Promise<void>) {
-      return archive.update({ qq, uid }, verify, raw => {
+    save,
+    async capture(qq: string, panel: PanelSnapshot, catalog: PanelCatalog, boundary: number, name: string,
+      createdAt: number, verify: () => Promise<void>, operation: EquipmentSnapshotGuards = {}): Promise<EquipmentSnapshot | undefined> {
+      try { return await save(qq, panel, catalog, boundary, "auto", name, createdAt, verify, operation); }
+      catch (error) {
+        if (error instanceof EquipmentSnapshotError && error.code === "disabled") return;
+        throw error;
+      }
+    },
+    async remove(qq: string, uid: string, catalog: PanelCatalog, boundary: number, ids: readonly string[], verify: () => Promise<void>,
+      operation: EquipmentSnapshotGuards = {}) {
+      await assertEnabled("manual", operation);
+      return archive.update({ qq, uid }, guarded("manual", operation, verify), async raw => {
+        await assertEnabled("manual", operation);
         const entries = decode(raw, uid, catalog).filter(row => row.boundary === boundary);
         const keep = entries.filter(row => !ids.includes(row.id));
         return { document: { version: 1, uid, entries: keep }, result: entries.length - keep.length };
@@ -126,16 +166,16 @@ const normalizedNumber = (value: string) => {
 };
 /** Attribute equality is a candidate match, not a unique physical item identity. */
 export function equipmentArtifactKey(piece: PanelArtifact | undefined) {
-  return piece && hash({ name: piece.name, set: piece.set, level: piece.level, star: piece.star, mainId: piece.mainId,
+  return piece && !isSnapshotGhostArtifact(piece) ? hash({ name: piece.name, set: piece.set, level: piece.level, star: piece.star, mainId: piece.mainId,
     attrIds: [...piece.attrIds].sort(), properties: piece.properties?.map(row => ({ key: row.key, value: normalizedNumber(row.value) }))
-      .sort((a, b) => a.key.localeCompare(b.key)) });
+      .sort((a, b) => a.key.localeCompare(b.key)) }) : undefined;
 }
 const weaponKey = (avatar: PanelAvatar) => avatar.weapon && hash(avatar.weapon);
 const weaponDescription = (avatar: PanelAvatar) => avatar.weapon &&
   `${avatar.weapon.name} · Lv.${avatar.weapon.level ?? "?"} · R${avatar.weapon.affix ?? "?"}`;
-const artifactDescription = (piece: PanelArtifact | undefined) => piece &&
+const artifactDescription = (piece: PanelArtifact | undefined) => piece && !isSnapshotGhostArtifact(piece) ?
   [`${piece.name} · ${piece.star}★ +${piece.level}`, ...(piece.properties?.map(row =>
-    `${propertyLabels[row.key] ?? row.key} ${row.value}`) ?? []), ...(piece.properties?.length ? [] : piece.attrIds)].join(" · ");
+    `${propertyLabels[row.key] ?? row.key} ${row.value}`) ?? []), ...(piece.properties?.length ? [] : piece.attrIds)].join(" · ") : undefined;
 export interface EquipmentDifference {
   readonly avatar: PanelAvatar;
   readonly slot: "weapon" | "1" | "2" | "3" | "4" | "5";

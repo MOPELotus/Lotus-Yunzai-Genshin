@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lockFile } from "../../../lib/file-lock.ts";
-import { compareEquipmentSnapshots, createEquipmentSnapshotStore, equipmentArtifactKey, equipmentSnapshotDigest, EquipmentSnapshotError } from "./snapshot-store.ts";
+import { cleanSnapshotArtifacts, compareEquipmentSnapshots, createEquipmentSnapshotStore, equipmentArtifactKey, equipmentSnapshotDigest,
+  equipmentSnapshotPanel, isSnapshotGhostArtifact } from "./snapshot-store.ts";
 import { matchEquipmentSnapshot } from "./snapshot-command.ts";
-import type { PanelAvatar, PanelSnapshot, PanelCatalog } from "./model.ts";
+import { readPanel, type PanelAvatar, type PanelSnapshot, type PanelCatalog } from "./model.ts";
 const uid = "100123456", id = "10000046";
 const catalog: PanelCatalog = { characters: {}, artifacts: new Map(), artifactSets: new Map() };
 const avatar: PanelAvatar = { id: Number(id), name: "胡桃", level: 90, elem: "pyro", talent: { a: 10, e: 10, q: 10 },
@@ -93,4 +94,111 @@ test("invalid names, temporary equipment and revoked scopes never enter history"
     live = false;
     await expect(store.list(owner, uid, catalog, 0)).rejects.toThrow("scoped-archive-revoked");
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("snapshot cleanup respects rarity and upgrade roll limits without mutating current artifacts", () => {
+  const piece = avatar.artis["1"]!;
+  for (const [star, level, count, ghost] of [
+    [5, 0, 4, false], [5, 0, 5, true], [4, 0, 3, false], [4, 0, 4, true],
+    [4, 16, 7, false], [4, 16, 8, true], [5, 20, 9, false], [5, 20, 10, true],
+  ] as const) {
+    const artifact = { ...piece, star, level, attrIds: Array(count).fill("501204") };
+    expect(isSnapshotGhostArtifact(artifact)).toBe(ghost);
+    expect(Object.keys(cleanSnapshotArtifacts({ "1": artifact }))).toEqual(ghost ? [] : ["1"]);
+    expect(artifact.attrIds).toHaveLength(count);
+  }
+  const ghost = { ...piece, star: 5, level: 0, attrIds: Array(9).fill("501204") };
+  const current = { ...panel, avatars: { [id]: { ...avatar, artis: { "1": ghost } } } };
+  const normalized = equipmentSnapshotPanel(current);
+  expect(normalized.avatars[id]?.artis).toEqual({});
+  expect(current.avatars[id]?.artis["1"]).toBe(ghost);
+});
+
+test("ghost slots compare as empty and cannot become equipment destinations", () => {
+  const piece = avatar.artis["1"]!;
+  const ghost = { ...piece, star: 5, level: 0, attrIds: Array(9).fill("501204") };
+  const empty = { ...panel, avatars: { [id]: { ...avatar, artis: {} } } };
+  const stale = { ...panel, avatars: { [id]: { ...avatar, artis: { "1": ghost } } } };
+  expect(equipmentArtifactKey(ghost)).toBeUndefined();
+  expect(equipmentSnapshotDigest(stale)).toBe(equipmentSnapshotDigest(empty));
+  expect(compareEquipmentSnapshots(stale, empty)).toEqual([]);
+  expect(compareEquipmentSnapshots(empty, stale)).toEqual([]);
+  const removed = compareEquipmentSnapshots(panel, stale);
+  expect(removed).toHaveLength(1);
+  expect(removed[0]?.before).toContain(piece.name);
+  expect(removed[0]?.after).toBeUndefined();
+  expect(removed[0]?.matchingOwners).toEqual([]);
+  const equipped = compareEquipmentSnapshots(stale, panel);
+  expect(equipped[0]?.before).toBeUndefined();
+  expect(equipped[0]?.after).toContain(piece.name);
+});
+
+test("existing history cleans legacy ghost slots and recomputes its automatic deduplication digest", async () => {
+  await fixture(async (store, dir) => {
+    const ghost = { ...avatar.artis["1"]!, star: 5, level: 0, attrIds: Array(9).fill("501204") };
+    const legacy = readPanel(uid, { ...panel, avatars: { [id]: { ...avatar, artis: { "1": ghost } } } }, catalog)!;
+    const entry = await store.save("42", panel, catalog, 0, "auto", "old", 2000, async () => {});
+    const path = join(dir, "equipment-history", "42", `${uid}.json`);
+    const raw = JSON.parse(await readFile(path, "utf8"));
+    raw.entries[0].panel = legacy;
+    raw.entries[0].panel.avatars[id].refreshedTalent = { e: 9 };
+    raw.entries[0].digest = "0".repeat(64);
+    await writeFile(path, JSON.stringify(raw));
+    const bytes = await readFile(path, "utf8");
+    const rows = await store.list("42", uid, catalog, 0);
+    expect(rows[0]?.panel.avatars[id]?.artis).toEqual({});
+    expect(rows[0]?.panel.avatars[id]?.refreshedTalent).toEqual({ e: 9 });
+    expect(rows[0]?.digest).not.toBe("0".repeat(64));
+    expect(await readFile(path, "utf8")).toBe(bytes);
+    const cleaned = rows[0]!.panel;
+    const same = await store.save("42", cleaned, catalog, 0, "auto", "same", 3000, async () => {});
+    expect(same.id).toBe(entry.id);
+    expect(await store.list("42", uid, catalog, 0)).toHaveLength(1);
+  });
+});
+
+test("automatic capture respects independent settings while manual snapshots remain available", async () => {
+  await fixture(async (_store, dir) => {
+    let enabled = true, automatic = false;
+    const store = createEquipmentSnapshotStore(dir, lockFile, undefined,
+      { enabled: () => enabled, autoSaveEnabled: () => automatic });
+    expect(await store.capture("42", panel, catalog, 0, "off", 2000, async () => {})).toBeUndefined();
+    expect(await store.list("42", uid, catalog, 0)).toEqual([]);
+    const manual = await store.save("42", panel, catalog, 0, "manual", "manual", 2001, async () => {});
+    expect(manual.kind).toBe("manual");
+    automatic = true;
+    const captures = await Promise.all(Array.from({ length: 4 }, () => store.capture("42", panel, catalog, 0, "auto", 2002, async () => {})));
+    expect(new Set(captures.map(row => row!.id)).size).toBe(1);
+    expect((await store.list("42", uid, catalog, 0)).filter(row => row.kind === "auto")).toHaveLength(1);
+    enabled = false;
+    await expect(store.save("42", panel, catalog, 0, "manual", "blocked", 2003, async () => {})).rejects.toMatchObject({ code: "disabled" });
+    await expect(store.remove("42", uid, catalog, 0, [manual.id], async () => {})).rejects.toMatchObject({ code: "disabled" });
+    await store.clear("42", uid, async () => {});
+    expect(await store.list("42", uid, catalog, 0)).toEqual([]);
+  });
+});
+
+test("capture rechecks the operation gate under the archive lock and preserves history on final revocation", async () => {
+  await fixture(async (_store, dir) => {
+    let operationEnabled = true, revokeOnLock = true;
+    const store = createEquipmentSnapshotStore(dir, async (...args) => {
+      const lock = await lockFile(...args);
+      if (revokeOnLock) operationEnabled = false;
+      return lock;
+    });
+    expect(await store.capture("42", panel, catalog, 0, "raced", 2000, async () => {}, { enabled: () => operationEnabled })).toBeUndefined();
+    expect(await store.list("42", uid, catalog, 0)).toEqual([]);
+    revokeOnLock = false;
+    operationEnabled = true;
+    for (let index = 0; index < 5; index++) {
+      await store.capture("42", { ...panel, avatars: { [id]: { ...avatar, level: 90 + index } } }, catalog, 0, `auto-${index}`, 2001 + index, async () => {});
+    }
+    const file = join(dir, "equipment-history", "42", `${uid}.json`), before = await readFile(file, "utf8");
+    let verified = 0;
+    expect(await store.capture("42", { ...panel, avatars: { [id]: { ...avatar, level: 99 } } }, catalog, 0, "late", 2010,
+      async () => { if (++verified === 3) operationEnabled = false; }, { enabled: () => operationEnabled })).toBeUndefined();
+    expect(verified).toBe(3);
+    expect(await readFile(file, "utf8")).toBe(before);
+    expect((await store.list("42", uid, catalog, 0)).filter(row => row.kind === "auto")).toHaveLength(5);
+  });
 });

@@ -142,3 +142,6 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 上述游戏数据仓库的明确许可尚未核实。这里只采用技能对应关系和数值等事实，独立编写计算规则，未复制客户端配置代码。游戏素材版权归 HoYoverse 所有。已有 Miao 与 Lolomi 来源部分分别沿用 MIT 和 MulanPSL 许可。
 
 上述固定版本的风元素技能配置表明，火、水、雷、冰剑风每色各一次，均按50%攻击力造成重击伤害，冷却15秒。装备属性和触发条件沿用本仓的 Miao、Lolomi 规则。独立实现保留风旅行者身份，按命中元素选取空之杯和套装的静态属性及动态增伤、暴击率和减抗。四色分列不合计，颜色不表示实时附着。未复制客户端配置，保留原 MIT 和 MulanPSL 许可声明。
+
+
+来源说明：采用 yoimiya-kokomi/miao-plugin（MIT）基线 058e70f16ee6396193916ad1ac0ec3ef11cd0815，本轮核对至 ae6c013030e1505799f3196d574b993ccd3f3291（含更新快照开关、UID锁、历史幽灵圣遗物清理）。Lotus-Yunzai TypeScript 独立适配：同 UID 锁内更新、保留私有 owner 隔离、50 手动/5 自动限额、既有群/会话功能开关管快照、新增自动保存开关、清理旧幽灵圣遗物，不复制旧 UID 共享目录。

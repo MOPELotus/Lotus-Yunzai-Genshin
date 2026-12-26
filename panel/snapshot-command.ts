@@ -5,6 +5,7 @@ import { genshinCommandOwner, genshinScopedSignal, type GenshinScopedContext } f
 import { ownedGenshinRole, type GenshinRoleProfiles } from "../owned-role.ts";
 import { selectAvatar, type PanelAvatar, type PanelSnapshot } from "./model.ts";
 import type { PanelTheme } from "./theme.ts";
+import type { SnapshotFeatureContext } from "./snapshot-settings.ts";
 import { compareEquipmentSnapshots, EquipmentSnapshotError, type createEquipmentSnapshotStore, type EquipmentSnapshot } from "./snapshot-store.ts";
 
 const t = createTranslator("genshin", catalog.messages);
@@ -32,7 +33,7 @@ export function matchEquipmentSnapshot(message: string): Intent | undefined {
     mode: view[3] === "伤害" ? "damage" : view[3] === "圣遗物" ? "artifacts" : "profile" };
 }
 
-type SnapshotContext = GenshinScopedContext & { readonly isDelegated?: boolean; readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
+type SnapshotContext = GenshinScopedContext & SnapshotFeatureContext & { readonly isDelegated?: boolean; readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
   readonly inlineImageByteLimit?: number };
 type Image = { readonly type: "image"; readonly file: Uint8Array };
 type SnapshotReply = string | Image | { readonly type: "forward"; readonly nodes: readonly string[] };
@@ -50,7 +51,7 @@ function linesReply(lines: readonly string[]): SnapshotReply {
   return { type: "forward", nodes };
 }
 
-export function createEquipmentSnapshotCommand({ profiles, store, readPanel, discardedAt, theme, render, signal, now = Date.now }: {
+export function createEquipmentSnapshotCommand({ profiles, store, readPanel, discardedAt, theme, render, signal, enabled = () => true, now = Date.now }: {
   readonly profiles: GenshinRoleProfiles;
   readonly store: ReturnType<typeof createEquipmentSnapshotStore>;
   readonly readPanel: (owner: string, uid: string, theme: PanelTheme, account: string) => Promise<PanelSnapshot | undefined>;
@@ -59,6 +60,7 @@ export function createEquipmentSnapshotCommand({ profiles, store, readPanel, dis
   readonly render: (snapshot: PanelSnapshot, avatar: PanelAvatar, assets: PanelTheme, mode: "profile" | "artifacts" | "damage",
     label: string, context: SnapshotContext, owner: string) => Promise<Image | string>;
   readonly signal: AbortSignal;
+  readonly enabled?: (context: SnapshotContext) => boolean | Promise<boolean>;
   readonly now?: () => number;
 }) {
   return async (intent: Intent, context: SnapshotContext): Promise<SnapshotReply | undefined> => {
@@ -68,11 +70,13 @@ export function createEquipmentSnapshotCommand({ profiles, store, readPanel, dis
     if (!owner || context.isDelegated || Array.isArray(context.message) && context.message.some(segment => segment.type === "at" &&
       segment.qq !== "all" && String(segment.qq) !== owner)) return message("ownOnly");
     try {
+      if (await enabled(context) !== true) return message("settings.disabled");
       const owned = await ownedGenshinRole(profiles, owner, intent.profileId);
       const { uid, region, gameBiz } = owned.source.role;
       const boundary = await discardedAt(owner, uid);
       async function verify() {
         active.throwIfAborted();
+        if (await enabled(context) !== true) throw new EquipmentSnapshotError("disabled");
         const latest = await ownedGenshinRole(profiles, owner!, intent.profileId);
         if (latest.accountId !== owned.accountId || latest.source.revision !== owned.source.revision || latest.source.role.uid !== uid ||
           latest.source.role.region !== region || latest.source.role.gameBiz !== gameBiz || await discardedAt(owner!, uid) !== boundary) {
@@ -92,14 +96,15 @@ export function createEquipmentSnapshotCommand({ profiles, store, readPanel, dis
         const current = await readPanel(owner, uid, assets, owned.accountId);
         if (!current || !Object.keys(current.avatars).length) return message("empty");
         const at = now(), name = intent.name ?? `snap-${at}`;
-        const saved = await store.save(owner, current, assets, boundary, "manual", name, at, verify);
+        const saved = await store.save(owner, current, assets, boundary, "manual", name, at, verify, { enabled: () => enabled(context) });
         return message("saved", { name: saved.name, id: reference(saved), count: Object.keys(saved.panel.avatars).length });
       }
       if (intent.kind === "remove") {
         const selected = intent.ids.map(id => find(entries, id));
         const missing = selected.findIndex(row => row === undefined);
         if (missing >= 0) return message("missing", { id: intent.ids[missing]! });
-        return message("deleted", { count: await store.remove(owner, uid, assets, boundary, selected.map(row => row!.id), verify) });
+        return message("deleted", { count: await store.remove(owner, uid, assets, boundary, selected.map(row => row!.id), verify,
+          { enabled: () => enabled(context) }) });
       }
       const from = find(entries, intent.kind === "view" ? intent.id : intent.from);
       if (!from) return message("missing", { id: intent.kind === "view" ? intent.id : intent.from });
@@ -128,7 +133,7 @@ export function createEquipmentSnapshotCommand({ profiles, store, readPanel, dis
       return linesReply(lines);
     } catch (error) {
       if (active.aborted) return;
-      if (error instanceof EquipmentSnapshotError && error.code !== "corrupt") return message(error.code);
+      if (error instanceof EquipmentSnapshotError && error.code !== "corrupt") return message(error.code === "disabled" ? "settings.disabled" : error.code);
       if (error instanceof ProfileError) return message(error.code === "changed" ? "changed" : "login");
       return message("failed");
     }

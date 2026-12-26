@@ -51,8 +51,9 @@ import { readPanelTheme, type PanelTheme } from "./theme.ts";
 import { createGenshinShowcaseStorage, mergeGenshinShowcase, type ReadPanelDeletionBoundary } from "./showcase-storage.ts";
 import { readTheaterStatisticsMonth, selectTheaterStatistics } from "./theater-statistics.ts";
 import { matchPanelPreset, presetLabel, readPanelPreset, selectPresetAvatar } from "./lolomi/presets.ts";
-import { createEquipmentSnapshotStore, equipmentSnapshotDigest } from "./snapshot-store.ts";
+import { createEquipmentSnapshotStore, equipmentSnapshotDigest, type EquipmentSnapshotGuards } from "./snapshot-store.ts";
 import { createEquipmentSnapshotCommand, matchEquipmentSnapshot } from "./snapshot-command.ts";
+import { genshinSnapshotFeatureEnabled, type SnapshotFeatureContext } from "./snapshot-settings.ts";
 
 const configRoot = new URL("../../../", import.meta.url);
 const mainDirectory = fileURLToPath(new URL("../../../data/genshin/panels/", import.meta.url));
@@ -113,11 +114,13 @@ export function createGenshinPanelArchive(lockFile: AcquireRoleArchiveLock, {
   archiveDirectory = Bun.env.LOTUS_GENSHIN_PANEL_DIR?.trim() || mainDirectory,
   legacyDirectory = Bun.env.LOTUS_GENSHIN_LEGACY_PANEL_DIR?.trim() || previousDirectory,
   scopedOwner,
-}: { readonly archiveDirectory?: string; readonly scopedOwner?: ScopedArchiveOwner; readonly legacyDirectory?: string } = {}) {
+  snapshotGuards,
+}: { readonly archiveDirectory?: string; readonly scopedOwner?: ScopedArchiveOwner; readonly legacyDirectory?: string;
+  readonly snapshotGuards?: EquipmentSnapshotGuards } = {}) {
   if (scopedOwner) legacyDirectory = "";
   const store = createRoleJsonArchive(archiveDirectory, lockFile, { scopedOwner, subject: $t("panel.panel.text_0b3ee04b94"), lockSuffix: "panel", maxBytes: limit, rejectNull: true });
   const talents = createRefreshedTalentArchive(archiveDirectory, lockFile, scopedOwner);
-  const snapshots = createEquipmentSnapshotStore(archiveDirectory, lockFile, scopedOwner);
+  const snapshots = createEquipmentSnapshotStore(archiveDirectory, lockFile, scopedOwner, snapshotGuards);
   return {
     talents,
     snapshots,
@@ -199,6 +202,8 @@ export function createGenshinPanelQuery(
     legacyDirectory = Bun.env.LOTUS_GENSHIN_LEGACY_PANEL_DIR?.trim() || previousDirectory,
     showcaseDirectory,
     scopedOwner,
+    snapshotGuards,
+    snapshotEnabled = genshinSnapshotFeatureEnabled,
     extremePanelFile = bundledExtremePanelFile,
     legacyPreferences = Bun.env.LOTUS_GENSHIN_PANEL_LEGACY_REDIS_URL?.trim(),
     preferences = createGenshinPanelDamagePreferences(lockFile, signal, archiveDirectory, legacyPreferences, scopedOwner),
@@ -213,6 +218,7 @@ export function createGenshinPanelQuery(
     theme = readPanelTheme,
     now = Date.now,
   }: { readonly archiveDirectory?: string; readonly scopedOwner?: ScopedArchiveOwner; readonly legacyDirectory?: string; readonly showcaseDirectory?: string; readonly extremePanelFile?: string;
+    readonly snapshotGuards?: EquipmentSnapshotGuards; readonly snapshotEnabled?: (context: SnapshotFeatureContext) => boolean | Promise<boolean>;
     readonly legacyPreferences?: string; readonly render?: Renderers; readonly qFace?: boolean;
     readonly onProtocolOriginal?: (context: AvatarPhotoContext, receipt: ProtocolDeliveredReceipt, photo: PanelPhoto, profileId: number, uid: string) => Promise<void>;
     readonly onOriginal?: (context: AvatarPhotoContext, confirmed: number, photo: PanelPhoto, profileId: number, uid: string) => Promise<void>;
@@ -225,7 +231,7 @@ export function createGenshinPanelQuery(
       { allows(context: GroupRankContext): boolean | Promise<boolean> };
     readonly theme?: typeof readPanelTheme; readonly now?: () => number } = {},
 ) {
-  const store = createGenshinPanelArchive(lockFile, { archiveDirectory, legacyDirectory, scopedOwner });
+  const store = createGenshinPanelArchive(lockFile, { archiveDirectory, legacyDirectory, scopedOwner, snapshotGuards });
   const panelDeletionBoundary = readPanelDeletionBoundary ?? store.discardedAt;
   const showcase = createGenshinShowcaseStorage(archiveDirectory, lockFile, showcaseDirectory, panelDeletionBoundary, scopedOwner);
   const refreshes = new Set<string>();
@@ -242,7 +248,7 @@ export function createGenshinPanelQuery(
   }
 
   async function refreshPanel(source: ProfileRequestContext, assets: PanelTheme,
-    verify: (revision?: string) => Promise<void>, active: AbortSignal) {
+    verify: (revision?: string) => Promise<void>, active: AbortSignal, operation: EquipmentSnapshotGuards = {}) {
     const { qq, role: { uid } } = source;
     const key = `${qq}:${uid}`;
     if (refreshes.has(key)) return { status: "busy" } as const;
@@ -268,7 +274,7 @@ export function createGenshinPanelQuery(
         const historical = mergeGenshinShowcase(inherited, disclosed);
         const nextVisible = mergeGenshinShowcase(document, disclosed)!;
         if (historical && Object.keys(historical.avatars).length && equipmentSnapshotDigest(historical) !== equipmentSnapshotDigest(nextVisible)) {
-          await store.snapshots.save(qq, historical, assets, discardedAt, "auto", `auto-${startedAt}`, startedAt, verify);
+          await store.snapshots.capture(qq, historical, assets, discardedAt, `auto-${startedAt}`, startedAt, verify, operation);
         }
         updated = true;
         return { document, result: document };
@@ -281,7 +287,7 @@ export function createGenshinPanelQuery(
     }
   }
 
-  const rebuild: PanelRebuilder = async (qq, profileId, uid, requesterSignal, verifyAuthority) => {
+  const rebuild: PanelRebuilder = async (qq, profileId, uid, requesterSignal, verifyAuthority, context = {}) => {
     const active = AbortSignal.any([signal, requesterSignal]);
     active.throwIfAborted();
     verifyAuthority();
@@ -300,7 +306,7 @@ export function createGenshinPanelQuery(
       }
       active.throwIfAborted();
       verifyAuthority();
-    }, active);
+    }, active, { enabled: () => snapshotEnabled(context) });
     if (result.status === "empty") throw new Error($t("panel.panel.text_80a9d4bb6a"));
     return result.status === "ready" && result.updated;
   };
@@ -309,7 +315,7 @@ export function createGenshinPanelQuery(
   const snapshotQuery = createEquipmentSnapshotCommand({ profiles, store: store.snapshots,
     readPanel: async (qq, uid, assets, account) => mergeGenshinShowcase(await store.readPanel(qq, uid, assets, false, account),
       await showcase.read(qq, uid, assets)),
-    discardedAt: store.discardedAt, theme, signal, now,
+    discardedAt: store.discardedAt, theme, signal, now, enabled: snapshotEnabled,
     async render(snapshot, avatar, assets, mode, label, context, qq) {
       const level = mode === "artifacts" ? undefined : await preferences.level(qq);
       const damage = mode === "artifacts" ? undefined : await estimatePanelDamage(avatar, assets, undefined, level,
@@ -324,7 +330,7 @@ export function createGenshinPanelQuery(
       return { type: "image", file: png };
     },
   });
-  const query = async (message: string, context: GroupRankContext & {
+  const query = async (message: string, context: GroupRankContext & SnapshotFeatureContext & {
     readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
     readonly protocolMessage?: MessageEvent["protocolMessage"]; readonly privateCredentialSignal?: AbortSignal; readonly inlineImageByteLimit?: number;
     readonly offerLegacyPanelRecovery?: LegacyPanelRecoveryOffer;
@@ -697,7 +703,7 @@ export function createGenshinPanelQuery(
           !archiveDiscardedAt)) {
         if (!source) throw new ProfileError("login-required", $t("panel.panel.text_efb571c53a"));
         const active = offer && context.privateCredentialSignal ? AbortSignal.any([signal, context.privateCredentialSignal]) : signal;
-        const result = await refreshPanel(source, assets, verify, active).catch(async (error: unknown) => {
+        const result = await refreshPanel(source, assets, verify, active, { enabled: () => snapshotEnabled(context) }).catch(async (error: unknown) => {
           if (offer && error instanceof HoyoRequestError && error.code !== "profile-changed" && error.code !== "invalid-input" &&
               !(error instanceof GameRecordRequestError && error.reason !== "expired")) {
             await verify();

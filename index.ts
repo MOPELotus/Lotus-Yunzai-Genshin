@@ -76,6 +76,7 @@ import { createSevenSaintsBattleQuery, matchSevenSaintsBattle } from "./panel/se
 import { createGenshinMimoCommand, matchGenshinMimo } from "./mimo-command.ts";
 import { createHutaoDesktopCommand, matchHutaoDesktopCommand } from "./hutao-desktop-command.ts";
 import { matchEquipmentSnapshot } from "./panel/snapshot-command.ts";
+import { genshinSnapshotFeatureEnabled, readGenshinSnapshotSettings } from "./panel/snapshot-settings.ts";
 import { readPanelTheme } from "./panel/theme.ts";
 import { fileURLToPath } from "node:url";
 import { gameCommandProfileId, createProfileStore, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
@@ -173,6 +174,7 @@ function matchGachaQuery(message: string): { profileId: number; view: GachaView;
 }
 
 interface GachaContext extends GroupRankContext {
+  readonly featureAllowed?: (names: readonly string[]) => boolean;
   readonly profileOwner?: ScopedBusinessIdentity;
   readonly protocolMessage?: MessageEvent["protocolMessage"];
   readonly normalizedMessage: string;
@@ -217,6 +219,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const privatePanels = profileScope ? privatePath("", "panels") : undefined;
   const privateAchievements = profileScope ? privatePath("", "achievements") : undefined;
   const wishRoot = new URL("../../", import.meta.url);
+  const snapshotGuards = { autoSaveEnabled: async () => (await readGenshinSnapshotSettings(wishRoot)).autoSaveEnabled };
   const reincarnation = createWishReincarnation({ signal, lockFile, ...(profileScope ? { stateDirectory: privatePath("", "wish-sim"), legacyDirectory: "", scopedOwner: profileScope } : {}), readSettings: () => readGenshinWishSettings(wishRoot) });
   const wish = createWishCommands({
     lockFile, signal, ...(profileScope ? { storeDirectory: privatePath("", "wish-sim"), scopedOwner: profileScope, poolSource: createWishPoolSource({ legacyDirectory: "", bannerFile: "" }) } : {}), readSettings: () => readGenshinWishSettings(wishRoot),
@@ -240,7 +243,8 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
   const sevenSaintsDecks = createSevenSaintsDeckQuery(profiles, client, signal);
   const sevenSaintsBattle = createSevenSaintsBattleQuery(profiles, client, signal);
   const mimo = createGenshinMimoCommand(profiles, signal, { transport: hoyoTransport });
-  const panelArchive = createGenshinPanelArchive(lockFile, privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", scopedOwner: profileScope } : undefined);
+  const panelArchive = createGenshinPanelArchive(lockFile, { snapshotGuards,
+    ...(privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", scopedOwner: profileScope } : {}) });
   const exportPanel = createGenshinPanelExport(profiles, panelArchive, signal, readPanelTheme);
   const signedLegacyExport = profileScope ? createGenshinSignedPanelExport(panelArchive, signal, readPanelTheme, { readOwnedLegacy: createGenshinLegacyPanelReader() }) : undefined;
   const transferPanel = createGenshinPanelTransfer(profiles, panelArchive, signal, readPanelTheme);
@@ -269,8 +273,10 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
     { profileScope, groupProfiles, scopedOptions: { readPublic: readPublicGroupPanel }, official: profileScope ? undefined : createGenshinCachedGroupPanels(profiles, client, lockFile), discardedAt: panelArchive.discardedAt, readShowcase: createGenshinGroupShowcaseReader(fetchShowcase),
       readEnemyLevel: panelPreferences.level });
   const groupRankMatches = new WeakMap<GachaContext, Awaited<ReturnType<typeof resolveGroupPanelRank>>>();
-  const showcase = createGenshinShowcaseCommand(profiles, lockFile, signal, { equipmentHistory: panelArchive, readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, groupRank, ...(privatePanels ? { privateDirectory: privatePanels, directory: privatePath("", "showcases"), scopedOwner: profileScope } : {}) });
+  const showcase = createGenshinShowcaseCommand(profiles, lockFile, signal, { equipmentHistory: panelArchive, snapshotEnabled: genshinSnapshotFeatureEnabled,
+    readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, groupRank, ...(privatePanels ? { privateDirectory: privatePanels, directory: privatePath("", "showcases"), scopedOwner: profileScope } : {}) });
   const panel = createGenshinPanelQuery(profiles, client, lockFile, signal, {
+    snapshotGuards, snapshotEnabled: genshinSnapshotFeatureEnabled,
     ...(privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", legacyPreferences: "", showcaseDirectory: privatePath("", "showcases"), scopedOwner: profileScope } : {}),
     groupRank, onProtocolOriginal: avatarCards.rememberProtocolPanelOriginal, onOriginal: avatarCards.rememberPanelOriginal, preferences: panelPreferences, readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, qFace: roleQFace,
   });

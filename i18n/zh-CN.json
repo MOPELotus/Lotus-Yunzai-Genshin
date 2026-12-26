@@ -3128,7 +3128,11 @@
     "panel.traveler-enhanced.conditionNote": "触发条件：{condition}",
     "panel.traveler-enhanced.attributeAssumptions": "属性假设：任务永久属性和元素共鸣属性沿用原有估值。增强被动列表不提供各元素共鸣历史。",
     "panel.traveler-enhanced.cryoStellarSwirl": "冰凝·辉映星扩散（两段）",
-    "panel.traveler-enhanced.assumeAnemoSwordwind": "至少2种元素晨风之刃就绪，每行按50%攻击力估算单次重击伤害。假设目标有对应元素附着且已扩散，颜色不代表实时状态。冷却15秒，不默认六命Q减抗或四色齐发，不模拟循环。"
+    "panel.traveler-enhanced.assumeAnemoSwordwind": "至少2种元素晨风之刃就绪，每行按50%攻击力估算单次重击伤害。假设目标有对应元素附着且已扩散，颜色不代表实时状态。冷却15秒，不默认六命Q减抗或四色齐发，不模拟循环。",
+    "panel.snapshot.settings.autoSaveLabel": "更新面板前自动保存装备快照",
+    "panel.snapshot.settings.autoSaveHint": "仅控制更新面板前的自动快照；关闭后不影响面板更新，主开关关闭时也不会保存。",
+    "panel.snapshot.settings.disabled": "原神装备快照功能已关闭。",
+    "panel.snapshot.settings.invalid": "装备快照设置值无效。"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

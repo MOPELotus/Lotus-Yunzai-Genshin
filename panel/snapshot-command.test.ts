@@ -17,10 +17,12 @@ const theme: PanelTheme = { characters: { [id]: { name: "胡桃", elem: "pyro", 
   async picture() { return undefined; } };
 async function fixture(run: (args: {
   query: ReturnType<typeof createGenshinPanelQuery>; archive: ReturnType<typeof createGenshinPanelArchive>;
-  context: { user_id: number; message_type: "private"; privateCredentialSignal: AbortSignal };
+  context: { user_id: number; message_type: "private"; privateCredentialSignal: AbortSignal; featureAllowed: (names: readonly string[]) => boolean };
   rendered: () => PanelSnapshot | undefined; changeLogin: () => Promise<void>;
   setRenderHook: (hook: () => Promise<void>) => void;
+  setFetchHook: (hook: () => Promise<void>) => void;
   archiveDirectory: string; profiles: ReturnType<typeof createProfileStore>;
+  setAutoEnabled: (enabled: boolean) => void; setFeatureEnabled: (enabled: boolean) => void;
 }) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "lotus-snapshot-command-")), controller = new AbortController();
   try {
@@ -31,14 +33,16 @@ async function fixture(run: (args: {
       } }));
     }
     await writeLogin("90042");
-    const archiveDirectory = join(dir, "panels"), archive = createGenshinPanelArchive(lockFile, { archiveDirectory, legacyDirectory: "" });
+    let autoEnabled = true, featureEnabled = true;
+    const snapshotGuards = { autoSaveEnabled: () => autoEnabled };
+    const archiveDirectory = join(dir, "panels"), archive = createGenshinPanelArchive(lockFile, { archiveDirectory, legacyDirectory: "", snapshotGuards });
     await archive.update({ qq: "42", uid }, async () => {}, () => ({ document: panel, result: undefined }));
-    let rendered: PanelSnapshot | undefined, renderHook = async () => {};
+    let rendered: PanelSnapshot | undefined, renderHook = async () => {}, fetchHook = async () => {};
     const profiles = createProfileStore(dir);
     const query = createGenshinPanelQuery(profiles, {
-      async fetchGenshinPanel(source) { return { avatars: [{ base: { id: Number(id), name: "胡桃", level: 90, element: "Pyro" } }],
+      async fetchGenshinPanel(source) { await fetchHook(); return { avatars: [{ base: { id: Number(id), name: "胡桃", level: 90, element: "Pyro" } }],
         revision: source.revision, refreshedCookie: false }; },
-    }, lockFile, controller.signal, { archiveDirectory, legacyDirectory: "", now: () => 2000, theme: async () => theme,
+    }, lockFile, controller.signal, { archiveDirectory, legacyDirectory: "", snapshotGuards, now: () => 2000, theme: async () => theme,
       render: { async list() { return { png: Uint8Array.of(1) }; }, async detail(snapshot, _avatar, _assets, options) {
         rendered = snapshot;
         expect(options?.change).toBeUndefined();
@@ -46,8 +50,11 @@ async function fixture(run: (args: {
         await renderHook();
         return { png: Uint8Array.of(2) };
       } } });
-    await run({ query, archive, context: { user_id: 42, message_type: "private", privateCredentialSignal: controller.signal },
-      rendered: () => rendered, changeLogin: () => writeLogin("90043"), setRenderHook: hook => { renderHook = hook; }, archiveDirectory, profiles });
+    await run({ query, archive, context: { user_id: 42, message_type: "private", privateCredentialSignal: controller.signal,
+      featureAllowed: names => featureEnabled || !names.includes("装备快照") },
+      rendered: () => rendered, changeLogin: () => writeLogin("90043"), setRenderHook: hook => { renderHook = hook; }, archiveDirectory, profiles,
+      setFetchHook: hook => { fetchHook = hook; },
+      setAutoEnabled: enabled => { autoEnabled = enabled; }, setFeatureEnabled: enabled => { featureEnabled = enabled; } });
   } finally { controller.abort(); await rm(dir, { recursive: true, force: true }); }
 }
 test("snapshot commands preserve historical panel and successful refresh saves the previous equipment", async () => {
@@ -91,8 +98,51 @@ test("a login revision change during historical rendering suppresses the image",
   });
 });
 
+test("the existing feature gate and independent automatic switch skip history without stopping official refresh", async () => {
+  await fixture(async ({ query, archive, context, setAutoEnabled }) => {
+    setAutoEnabled(false);
+    expect(await query("#保存装备快照 手动 档案2", context)).toContain("已保存");
+    expect(await query("#更新面板2", context)).toMatchObject({ type: "image" });
+    const rows = await archive.snapshots.list("42", uid, theme, 0);
+    expect(rows.filter(row => row.kind === "manual")).toHaveLength(1);
+    expect(rows.filter(row => row.kind === "auto")).toHaveLength(0);
+    expect((await archive.readPanel("42", uid, theme))?.avatars[id]?.level).toBe(90);
+  });
+  await fixture(async ({ query, archive, context, setFeatureEnabled }) => {
+    setFeatureEnabled(false);
+    expect(await query("#保存装备快照 禁用 档案2", context)).toContain("功能已关闭");
+    expect(await query("#更新面板2", context)).toMatchObject({ type: "image" });
+    expect(await archive.snapshots.list("42", uid, theme, 0)).toEqual([]);
+    expect((await archive.readPanel("42", uid, theme))?.avatars[id]?.level).toBe(90);
+  });
+});
+
+test("revoking the snapshot feature during historical rendering suppresses delivery", async () => {
+  await fixture(async ({ query, archive, context, setFeatureEnabled, setRenderHook }) => {
+    await query("#保存装备快照 初始 档案2", context);
+    const saved = (await archive.snapshots.list("42", uid, theme, 0))[0]!;
+    setRenderHook(async () => { setFeatureEnabled(false); });
+    expect(await query(`#装备快照 ${saved.id.slice(0, 8)} 胡桃面板 档案2`, context)).toContain("功能已关闭");
+  });
+});
+
+test("management rebuild honors live snapshot gates while still refreshing the panel", async () => {
+  for (const state of ["feature-off", "auto-off", "revoked", "default"] as const) {
+    await fixture(async ({ query, archive, context, setFeatureEnabled, setAutoEnabled, setFetchHook }) => {
+      if (state === "feature-off") setFeatureEnabled(false);
+      if (state === "auto-off") setAutoEnabled(false);
+      if (state === "revoked") setFetchHook(async () => { setFeatureEnabled(false); });
+      expect(await query.rebuild("42", 2, uid, context.privateCredentialSignal, () => {},
+        state === "default" ? undefined : context)).toBe(true);
+      expect((await archive.readPanel("42", uid, theme))?.avatars[id]?.level).toBe(90);
+      expect((await archive.snapshots.list("42", uid, theme, 0)).filter(row => row.kind === "auto"))
+        .toHaveLength(state === "default" ? 1 : 0);
+    });
+  }
+});
+
 test("owned showcase refresh saves combined history; explicit public UID refresh never creates private history", async () => {
-  await fixture(async ({ query, archive, context, archiveDirectory, profiles }) => {
+  await fixture(async ({ query, archive, context, archiveDirectory, profiles, setFeatureEnabled, setAutoEnabled }) => {
     let level = 80, tick = 3000;
     const storage = createGenshinShowcaseStorage(archiveDirectory, lockFile, undefined, archive.discardedAt);
     const refresh = createGenshinShowcaseCommand(profiles, lockFile, context.privateCredentialSignal, {
@@ -127,6 +177,15 @@ test("owned showcase refresh saves combined history; explicit public UID refresh
     expect(entries.find(row => row.kind === "auto")?.panel.avatars["10000077"]?.level).toBe(90);
     expect(await refresh(matchGenshinShowcase("#展板更新面板100123457")!, own)).toMatchObject({ type: "image" });
     expect(await archive.snapshots.list("42", "100123457", theme, 0)).toEqual([]);
+    setFeatureEnabled(false);
+    level = 81;
+    expect(await refresh(matchGenshinShowcase("#展板更新面板2")!, own)).toMatchObject({ type: "image" });
+    expect((await archive.snapshots.list("42", uid, theme, 0)).filter(row => row.kind === "auto")).toHaveLength(3);
+    setFeatureEnabled(true);
+    setAutoEnabled(false);
+    level = 82;
+    expect(await refresh(matchGenshinShowcase("#展板更新面板2")!, own)).toMatchObject({ type: "image" });
+    expect((await archive.snapshots.list("42", uid, theme, 0)).filter(row => row.kind === "auto")).toHaveLength(3);
     const stale = await storage.baseline("42", uid);
     await storage.replace("42", panel, stale, async () => {});
     let callbacks = 0;
