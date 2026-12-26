@@ -118,6 +118,7 @@ function readJournal(snapshot: Snapshot, { qq, uid }: Identity): Journal {
 }
 
 async function syncDirectory(directory: string) {
+  if (process.platform === "win32") return;
   const handle = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try { await handle.sync(); }
   finally { await handle.close(); }
