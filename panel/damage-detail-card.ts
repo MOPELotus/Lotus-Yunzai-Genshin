@@ -210,11 +210,11 @@ function drawBuffs(ctx: Context, writer: Writer, texture: Picture | undefined,
 }
 
 export async function renderDamageCard(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, model: Result,
-  { mode = "auto", profileId = 1, change }: { readonly mode?: Mode; readonly profileId?: number; readonly change?: EquipmentNotice } = {}) {
+  { mode = "auto", profileId = 1, change, snapshotNotice }: { readonly mode?: Mode; readonly profileId?: number; readonly change?: EquipmentNotice; readonly snapshotNotice?: string } = {}) {
   const display: DisplayDamage = (value, unit) => value === undefined ? "—" :
     (typeof value === "number" ? groupPanelNumber(number.format(value), theme.commaGroup) : value) + (unit ?? "");
   const profile = await originalProfileData(snapshot, avatar, theme, { allowMissingTheme: true,
-    change: change?.command, displayedTalent: change?.displayedTalent });
+    change: change?.command, displayedTalent: change?.displayedTalent, snapshotNotice });
   if (!profile) throw new Error($t("panel.damage-detail-card.text_f3fe86cfae"));
   const [hero, texture] = await Promise.all([readOriginalProfileHero(theme, profile), theme.picture("common", "cont", "card-bg.png")]);
   const selected = model.rows[model.selected];
@@ -236,7 +236,7 @@ export async function renderDamageCard(snapshot: PanelSnapshot, avatar: PanelAva
     return { title, body, height: 16 + Math.max(title.length, body.length, 1) * 16 };
   });
   const buffsHeight = 36 + buffs.reduce((sum, row) => sum + row.height, 0);
-  const changeHeight = change ? change.reason ? 63 : 46 : 0;
+  const changeHeight = snapshotNotice ? 35 : change ? change.reason ? 63 : 46 : 0;
   const tableTop = 515 + (changeHeight ? changeHeight + 10 : 0);
   measureText.font(15);
   const titles = layoutTrialDamageTitles([...model.rows, ...model.constellation ?? []], 40, model.trialTitleMode,
@@ -252,7 +252,11 @@ export async function renderDamageCard(snapshot: PanelSnapshot, avatar: PanelAva
     const { write } = writer;
     drawOriginalProfileBackdrop(ctx, hero.backdrop, height);
     drawOriginalProfileHero(ctx, writer, profile, hero);
-    if (change) panel(ctx, texture, [x, 515, width, changeHeight], () => {
+    if (snapshotNotice) panel(ctx, texture, [x, 515, width, changeHeight], () => {
+      fill(ctx, "#0008", [x, 515, width, changeHeight]);
+      write(snapshotNotice, x + 15, 537, 12, { color: gold, maxWidth: 545 });
+    });
+    else if (change) panel(ctx, texture, [x, 515, width, changeHeight], () => {
       fill(ctx, "#0008", [x, 515, width, changeHeight]);
       const action = change.characterLevel ? $t("panel.damage-detail-card.text_51222b308a") : change.displayedTalent ? $t("panel.damage-detail-card.text_6b05b6349e") :
         change.constellation ? $t("panel.damage-detail-card.text_2ac287fec4") : $t("panel.damage-detail-card.text_29d3780830");

@@ -348,7 +348,7 @@ export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode:
     profileArtwork(theme, data.weapon?.img), Promise.all(pieces.map(piece => profileArtwork(theme, piece.img))),
   ]);
   const { faces, backdrop } = hero;
-  const changeHeight = model.changeProfile ? 40 : 0;
+  const changeHeight = model.changeProfile || model.snapshotNotice ? 40 : 0;
   const artifactsTop = 633 + changeHeight;
   const artifactHeight = (piece: (typeof pieces)[number]) => piece.main && piece.name
     ? 60 + (piece.attrs.length + 1) * 26 : 0;
@@ -373,9 +373,9 @@ export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode:
     drawOriginalProfileBackdrop(ctx, backdrop, height);
     drawOriginalProfileHero(ctx, type, model, hero);
 
-    if (model.changeProfile) panel(ctx, card, [10, 515, 575, 35], () => {
+    if (model.changeProfile || model.snapshotNotice) panel(ctx, card, [10, 515, 575, 35], () => {
       fill(ctx, "#0008", [10, 515, 575, 35]);
-      write($t("panel.original-profile-skia.text_28734ff8ea", { "changeProfile": model.changeProfile }), 25, 537, 12, { color: gold, maxWidth: 540 });
+      write(model.snapshotNotice ?? $t("panel.original-profile-skia.text_28734ff8ea", { "changeProfile": model.changeProfile }), 25, 537, 12, { color: gold, maxWidth: 540 });
     });
     const markY = 515 + changeHeight;
     panel(ctx, card, [10, markY, 575, 103], () => {

@@ -47,14 +47,16 @@ export function createGenshinShowcaseStorage(privateDirectory: string, lock: Acq
       return version(raw) && (object(raw)?.discarded ?? 0) === (discarded ?? 0) ? readPanel(uid, raw, catalog) : undefined;
     },
     baseline,
-    async replace(qq: string, snapshot: PanelSnapshot, observed: Awaited<ReturnType<typeof baseline>>, verify: () => Promise<void>) {
+    async replace(qq: string, snapshot: PanelSnapshot, observed: Awaited<ReturnType<typeof baseline>>, verify: () => Promise<void>,
+      beforeReplace?: (previous: unknown) => Promise<void>) {
       const uid = snapshot.uid;
       async function verifyLive() {
         await verify();
         if ((await discardedAt(qq, uid) ?? 0) !== observed.discarded) throw new ShowcaseArchiveChanged();
       }
-      return store.update<Awaited<ReturnType<typeof baseline>> | undefined>({ qq, uid }, guarded(verifyLive), current => {
+      return store.update<Awaited<ReturnType<typeof baseline>> | undefined>({ qq, uid }, guarded(verifyLive), async current => {
         if (version(current) !== observed.generation) return { result: undefined };
+        await beforeReplace?.(current);
         // Public data absent from the current showcase expires. Private data lives in a different archive.
         const generation = randomUUID();
         return { document: { ...snapshot, generation, discarded: observed.discarded },

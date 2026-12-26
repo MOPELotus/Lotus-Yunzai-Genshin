@@ -300,10 +300,10 @@ export async function panelDetailIcons(avatar: PanelAvatar, theme: PanelTheme, e
 }
 
 export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, {
-  pane = "profile", mode = "auto", damage, profileId = 1, change,
+  pane = "profile", mode = "auto", damage, profileId = 1, change, snapshotNotice,
 }: { readonly pane?: "profile" | "artifacts" | "weapon"; readonly mode?: RenderMode;
-  readonly damage?: DamageSummary; readonly profileId?: number; readonly change?: EquipmentNotice } = {}) {
-  if (pane === "artifacts") return renderArtifactCard(snapshot, avatar, theme, mode);
+  readonly damage?: DamageSummary; readonly profileId?: number; readonly change?: EquipmentNotice; readonly snapshotNotice?: string } = {}) {
+  if (pane === "artifacts") return renderArtifactCard(snapshot, avatar, theme, mode, snapshotNotice);
   const traveler = travelerIds.has(avatar.id);
   const element = Object.hasOwn(elements, avatar.elem) ? avatar.elem : traveler ? "anemo" : "hydro";
   const equipment = Object.entries(avatar.artis).sort(([left], [right]) => Number(left) - Number(right));
@@ -330,7 +330,7 @@ export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAv
   const width = detailWidth;
   const relicRows = showRelics ? Math.ceil(equipment.length / 2) : 0;
   const gearHeight = (showWeapon && avatar.weapon ? 104 : 0) + (showRelics ? 32 + relicRows * 133 : 0);
-  const changeHeight = change ? change.reason ? 68 : 49 : 0;
+  const changeHeight = snapshotNotice ? 40 : change ? change.reason ? 68 : 49 : 0;
   const summaryY = 523 + changeHeight + gearHeight;
   const height = summaryY + (summary ? summaryHeaderHeight + summaryTitles.height + summaryFooterHeight + 9 : 0) + 35;
   const raw = new Map(avatar._lotus?.properties?.map(property => [property.key, property]));
@@ -388,7 +388,10 @@ export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAv
     });
     label(ctx, $t("panel.card.text_fa7ec322f7", { "value1": sourceLabels[avatar._source] ?? $t("panel.card.text_bf4ad76184"), "value2": avatar._time && Number.isFinite(new Date(avatar._time).getTime()) ? ` · ${time.format(avatar._time)}` : "" }), 580, 505, 11, "#eee", 425, "right");
 
-    if (change) drawEquipmentChange(ctx, width, 516, change);
+    if (snapshotNotice) {
+      block(ctx, "#16171de8", 12, 516, width - 24, 35);
+      label(ctx, snapshotNotice, 24, 538, 12, gold, width - 48);
+    } else if (change) drawEquipmentChange(ctx, width, 516, change);
     let start = 520 + changeHeight;
     if (showWeapon && avatar.weapon) {
       block(ctx, "#24262dd9", 10, start, 580, 92);

@@ -51,6 +51,8 @@ import { readPanelTheme, type PanelTheme } from "./theme.ts";
 import { createGenshinShowcaseStorage, mergeGenshinShowcase, type ReadPanelDeletionBoundary } from "./showcase-storage.ts";
 import { readTheaterStatisticsMonth, selectTheaterStatistics } from "./theater-statistics.ts";
 import { matchPanelPreset, presetLabel, readPanelPreset, selectPresetAvatar } from "./lolomi/presets.ts";
+import { createEquipmentSnapshotStore, equipmentSnapshotDigest } from "./snapshot-store.ts";
+import { createEquipmentSnapshotCommand, matchEquipmentSnapshot } from "./snapshot-command.ts";
 
 const configRoot = new URL("../../../", import.meta.url);
 const mainDirectory = fileURLToPath(new URL("../../../data/genshin/panels/", import.meta.url));
@@ -115,8 +117,10 @@ export function createGenshinPanelArchive(lockFile: AcquireRoleArchiveLock, {
   if (scopedOwner) legacyDirectory = "";
   const store = createRoleJsonArchive(archiveDirectory, lockFile, { scopedOwner, subject: $t("panel.panel.text_0b3ee04b94"), lockSuffix: "panel", maxBytes: limit, rejectNull: true });
   const talents = createRefreshedTalentArchive(archiveDirectory, lockFile, scopedOwner);
+  const snapshots = createEquipmentSnapshotStore(archiveDirectory, lockFile, scopedOwner);
   return {
     talents,
+    snapshots,
     update: store.update,
     async isEmpty(qq: string, uid: string, catalog: PanelCatalog) {
       return await store.read(qq, uid) === null && !await oldPanel(legacyDirectory, uid, catalog);
@@ -140,6 +144,7 @@ export function createGenshinPanelArchive(lockFile: AcquireRoleArchiveLock, {
         document: { uid, avatars: {}, panelDiscardedAt: Math.max(now(), panelDiscardedAt(input) + 1) },
         result: undefined,
       }));
+      await snapshots.clear(qq, uid, verify);
     },
     readLegacy: (uid: string, catalog: PanelCatalog) => oldPanel(legacyDirectory, uid, catalog),
     async readRosterFace(qq: string, uid: string) {
@@ -174,7 +179,7 @@ const renderDetail: Renderers["detail"] = (snapshot, avatar, theme, options) =>
     ? renderOriginalProfile(snapshot, avatar, theme, {
       damage: options?.damage, change: options?.change &&
         [options.change.command, options.change.equipped, options.change.reason].filter(Boolean).join(" · "),
-      displayedTalent: options?.change?.displayedTalent,
+      displayedTalent: options?.change?.displayedTalent, snapshotNotice: options?.snapshotNotice,
     }, options?.inlineImageByteLimit === undefined ? undefined : { inlineImageByteLimit: options.inlineImageByteLimit })
     : renderPanelDetail(snapshot, avatar, theme, options);
 
@@ -259,6 +264,12 @@ export function createGenshinPanelQuery(
         const inherited = previous ?? (discardedAt ? undefined : await store.readLegacy(uid, assets));
         const document = { ...next, ...(discardedAt && { panelDiscardedAt: discardedAt }),
           avatars: { ...inherited?.avatars, ...next.avatars } };
+        const disclosed = await showcase.read(qq, uid, assets);
+        const historical = mergeGenshinShowcase(inherited, disclosed);
+        const nextVisible = mergeGenshinShowcase(document, disclosed)!;
+        if (historical && Object.keys(historical.avatars).length && equipmentSnapshotDigest(historical) !== equipmentSnapshotDigest(nextVisible)) {
+          await store.snapshots.save(qq, historical, assets, discardedAt, "auto", `auto-${startedAt}`, startedAt, verify);
+        }
         updated = true;
         return { document, result: document };
       });
@@ -295,15 +306,35 @@ export function createGenshinPanelQuery(
   };
 
   const panelLifecycleSignal = signal;
+  const snapshotQuery = createEquipmentSnapshotCommand({ profiles, store: store.snapshots,
+    readPanel: async (qq, uid, assets, account) => mergeGenshinShowcase(await store.readPanel(qq, uid, assets, false, account),
+      await showcase.read(qq, uid, assets)),
+    discardedAt: store.discardedAt, theme, signal, now,
+    async render(snapshot, avatar, assets, mode, label, context, qq) {
+      const level = mode === "artifacts" ? undefined : await preferences.level(qq);
+      const damage = mode === "artifacts" ? undefined : await estimatePanelDamage(avatar, assets, undefined, level,
+        { includeComparison: mode === "damage" });
+      if (mode === "damage") {
+        if (!damage || "message" in damage) return damage?.message ?? $t("panel.panel.text_43069ebbb6");
+        const { png } = await (render.damage ?? renderDamageCard)(snapshot, avatar, assets, damage, { snapshotNotice: label });
+        return { type: "image", file: png };
+      }
+      const { png } = await render.detail(snapshot, avatar, assets, { pane: mode, snapshotNotice: label,
+        damage: damage && "rows" in damage ? damage : undefined, inlineImageByteLimit: context.inlineImageByteLimit });
+      return { type: "image", file: png };
+    },
+  });
   const query = async (message: string, context: GroupRankContext & {
     readonly message?: string | readonly { readonly type: string; readonly qq?: unknown }[];
     readonly protocolMessage?: MessageEvent["protocolMessage"]; readonly privateCredentialSignal?: AbortSignal; readonly inlineImageByteLimit?: number;
     readonly offerLegacyPanelRecovery?: LegacyPanelRecoveryOffer;
     readonly reply?: (message: string | Image, quote?: boolean, options?: ReplyOptions) => unknown;
   }): Promise<Reply | undefined> => {
-    if (/^#(?:原神)?角色筛选(?:帮助|说明)$/u.test(message)) return "https://www.lotusshared.cn/yunzai/";
+    if (/^#(?:原神)?(?:角色筛选|(?:配装|装备)?快照)(?:帮助|说明)$/u.test(message)) return "https://www.lotusshared.cn/yunzai/";
     const signal = genshinScopedSignal(context, panelLifecycleSignal);
     if (signal.aborted) return;
+    const snapshotIntent = matchEquipmentSnapshot(message);
+    if (snapshotIntent) return snapshotQuery(snapshotIntent, context);
     const extreme = matchLegacyGenshinExtremePanel(message);
     if (extreme) {
       try {

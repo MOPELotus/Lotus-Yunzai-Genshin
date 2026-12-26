@@ -75,6 +75,7 @@ import { createSevenSaintsDeckQuery, matchSevenSaintsCollection, matchSevenSaint
 import { createSevenSaintsBattleQuery, matchSevenSaintsBattle } from "./panel/seven-saints-battle.ts";
 import { createGenshinMimoCommand, matchGenshinMimo } from "./mimo-command.ts";
 import { createHutaoDesktopCommand, matchHutaoDesktopCommand } from "./hutao-desktop-command.ts";
+import { matchEquipmentSnapshot } from "./panel/snapshot-command.ts";
 import { readPanelTheme } from "./panel/theme.ts";
 import { fileURLToPath } from "node:url";
 import { gameCommandProfileId, createProfileStore, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
@@ -268,7 +269,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
     { profileScope, groupProfiles, scopedOptions: { readPublic: readPublicGroupPanel }, official: profileScope ? undefined : createGenshinCachedGroupPanels(profiles, client, lockFile), discardedAt: panelArchive.discardedAt, readShowcase: createGenshinGroupShowcaseReader(fetchShowcase),
       readEnemyLevel: panelPreferences.level });
   const groupRankMatches = new WeakMap<GachaContext, Awaited<ReturnType<typeof resolveGroupPanelRank>>>();
-  const showcase = createGenshinShowcaseCommand(profiles, lockFile, signal, { readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, groupRank, ...(privatePanels ? { privateDirectory: privatePanels, directory: privatePath("", "showcases"), scopedOwner: profileScope } : {}) });
+  const showcase = createGenshinShowcaseCommand(profiles, lockFile, signal, { equipmentHistory: panelArchive, readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, groupRank, ...(privatePanels ? { privateDirectory: privatePanels, directory: privatePath("", "showcases"), scopedOwner: profileScope } : {}) });
   const panel = createGenshinPanelQuery(profiles, client, lockFile, signal, {
     ...(privatePanels ? { archiveDirectory: privatePanels, legacyDirectory: "", legacyPreferences: "", showcaseDirectory: privatePath("", "showcases"), scopedOwner: profileScope } : {}),
     groupRank, onProtocolOriginal: avatarCards.rememberProtocolPanelOriginal, onOriginal: avatarCards.rememberPanelOriginal, preferences: panelPreferences, readPanelDeletionBoundary: panelArchive.discardedAt, fetchShowcase, qFace: roleQFace,
@@ -473,6 +474,7 @@ export function createModule({ signal: lifecycle, lockFile, runtimeVersion, role
       if (matchSevenSaintsBattle(message)) return [$t("panel.seven-saints-battle.title")];
       if (matchGenshinMimo(message)) return ["MIMO"];
       if (matchHutaoDesktopCommand(message)) return [$t("hutao-desktop.feature")];
+      if (matchEquipmentSnapshot(message) || /^#(?:原神)?(?:配装|装备)?快照(?:帮助|说明)$/u.test(message)) return [$t("panel.snapshot.title")];
       if (matchesTeamDamage(message)) return [$t("index.text_9d41e63acf")];
       if (matchGenshinTalentRefresh(message)) return [$t("index.text_5131435b74")];
       if (panelImageCommand(message)) return [$t("index.text_9dc1cfb9d1")];

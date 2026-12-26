@@ -6,15 +6,17 @@ const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { fileURLToPath } from "node:url";
 import { gameCommandProfileId, MAX_PROFILE_ID, ProfileError } from "@lotus-yunzai/account";
 import type { AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
-import type { GenshinRoleProfiles } from "../owned-role.ts";
+import { ownedGenshinRole, type GenshinRoleProfiles } from "../owned-role.ts";
 import { renderPanelList } from "./card.ts";
 import { createGenshinShowcaseClient, genshinShowcaseTarget,
   GenshinShowcaseError, showcaseNames } from "./showcase-client.ts";
 import { readGenshinShowcaseServer } from "./showcase-config.ts";
-import { createGenshinShowcaseStorage, type ReadPanelDeletionBoundary } from "./showcase-storage.ts";
-import { readPanelTheme } from "./theme.ts";
+import { createGenshinShowcaseStorage, mergeGenshinShowcase, type ReadPanelDeletionBoundary } from "./showcase-storage.ts";
+import { readPanelTheme, type PanelTheme } from "./theme.ts";
 import { decodeGenshinShowcaseResponse } from "./showcase-reader.ts";
 import type { createGroupPanelRank, GroupRankContext } from "./group-rank.ts";
+import { readPanel, type PanelSnapshot } from "./model.ts";
+import { equipmentSnapshotDigest, type createEquipmentSnapshotStore } from "./snapshot-store.ts";
 
 const showcase = /^#(?:原神)?\s*(?:展板|备用)\s*(?:全部面板更新|更新全部面板|获取游戏角色详情|更新面板|面板更新)\s*(?:((?:18|[1-9])\d{8})(?:\s+(?:档案|profile)\s*([1-9]\d{0,2}))?|(?:(?:档案|profile)\s*)?([1-9]\d{0,2}))?$/iu;
 const reserved = /^#(?:原神)?\s*(?:展板|备用)\s*(?:全部面板更新|更新全部面板|获取游戏角色详情|更新面板|面板更新)/u;
@@ -51,14 +53,19 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
   fetchShowcase = createGenshinShowcaseClient(),
   readSelector = readGenshinShowcaseServer,
   groupRank,
+  equipmentHistory,
   theme = readPanelTheme,
   render = renderPanelList,
+  now = Date.now,
 }: {
   readonly scopedOwner?: Parameters<typeof createGenshinShowcaseStorage>[4]; readonly directory?: string;
   readonly readPanelDeletionBoundary?: ReadPanelDeletionBoundary; readonly privateDirectory?: string; readonly storage?: ReturnType<typeof createGenshinShowcaseStorage>;
   readonly fetchShowcase?: ReturnType<typeof createGenshinShowcaseClient>; readonly readSelector?: typeof readGenshinShowcaseServer;
   readonly groupRank?: Pick<ReturnType<typeof createGroupPanelRank>, "register">;
+  readonly equipmentHistory?: { readonly snapshots: ReturnType<typeof createEquipmentSnapshotStore>;
+    readPanel(qq: string, uid: string, assets: PanelTheme, includeRoster: boolean, account: string): Promise<PanelSnapshot | undefined> };
   readonly theme?: typeof readPanelTheme; readonly render?: typeof renderPanelList;
+  readonly now?: () => number;
 } = {}) {
   return async (command: NonNullable<ReturnType<typeof matchGenshinShowcase>>, context: ShowcaseContext) => {
     if (lifecycle.aborted || context.privateCredentialSignal?.aborted) return;
@@ -78,6 +85,9 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
       if (uid && bound && uid !== bound.uid) return $t("panel.showcase-command.text_5f487760db");
       if (!uid && !bound) return $t("panel.showcase-command.text_40a96aadfb");
       const target = genshinShowcaseTarget(bound ?? { uid: uid!, region: "", gameBiz: "" }, await readSelector());
+      const historyCandidate = equipmentHistory && bound ? await ownedGenshinRole(profiles, qq, profileId).catch(() => undefined) : undefined;
+      const historyOwner = historyCandidate?.source.role.uid === target.uid && historyCandidate.source.role.region === bound?.region &&
+        historyCandidate.source.role.gameBiz === bound?.gameBiz ? historyCandidate : undefined;
       async function verify() {
         signal.throwIfAborted();
         if (bound) {
@@ -86,18 +96,31 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
             throw new ProfileError("changed", $t("panel.showcase-command.text_f5ed9a42ca"));
           }
         }
+        if (historyOwner) {
+          const latest = await ownedGenshinRole(profiles, qq, profileId).catch(() => undefined);
+          if (latest?.accountId !== historyOwner.accountId || latest.source.revision !== historyOwner.source.revision || latest.source.role.uid !== target.uid) {
+            throw new ProfileError("changed", $t("panel.showcase-command.text_f5ed9a42ca"));
+          }
+        }
         signal.throwIfAborted();
       }
       const baseline = await storage.baseline(qq, target.uid);
       await context.reply($t("panel.showcase-command.text_f6eebec5ff", { "value1": showcaseNames[target.provider] }));
       await verify();
-      const requestedAt = Date.now();
+      const requestedAt = now();
       const result = await fetchShowcase(target, signal, { fresh: true });
       await verify();
       const assets = await theme();
       const snapshot = await decodeGenshinShowcaseResponse(target, result, assets);
       if (!snapshot) return $t("panel.showcase-command.text_d484c5a803");
-      const written = await storage.replace(qq, snapshot, baseline, verify);
+      const written = await storage.replace(qq, snapshot, baseline, verify, historyOwner && equipmentHistory ? async previous => {
+        const local = await equipmentHistory.readPanel(qq, target.uid, assets, false, historyOwner.accountId);
+        const inherited = mergeGenshinShowcase(local, readPanel(target.uid, previous, assets));
+        const next = mergeGenshinShowcase(local, snapshot);
+        if (inherited && next && Object.keys(inherited.avatars).length && equipmentSnapshotDigest(inherited) !== equipmentSnapshotDigest(next)) {
+          await equipmentHistory.snapshots.save(qq, inherited, assets, baseline.discarded, "auto", `auto-${requestedAt}`, requestedAt, verify);
+        }
+      } : undefined);
       if (!written) return $t("panel.showcase-command.text_835aee3e29");
       const avatars = Object.values(snapshot.avatars).sort((a, b) =>
         (b.star ?? 0) - (a.star ?? 0) || b.level - a.level || b.id - a.id);

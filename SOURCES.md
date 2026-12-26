@@ -108,3 +108,8 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 ### Hutao Desktop OAuth
 
 本功能参考 MIT 协议项目 BTMuli/TeyvatGuide（固定 SHA：`ffaad5f11f3bb2c648e605952544f0d8e29a71f5`）中 `src-tauri/src/hutao/mod.rs`、`src-tauri/src/hutao/login.rs` 与 `src/plugins/Hutao/request/desktopGachaReq.ts` 的协议实现，采用原生方式重新编写，未复制桌面端前端代码。实现不复用来源项目的 `client_id`，仅在管理员配置自有已注册的 `client_id` 与 HTTPS `redirect` 后启用。权限范围仅涵盖身份、资料与抽卡读取/上传（`identity`、`profile`、`gacha.read`、`gacha.upload`），不包含删除权限。接口地址为 [https://homa.snapgenshin.cn/api/desktop-auth](https://homa.snapgenshin.cn/api/desktop-auth)。抽卡合并仅支持原生现有四池（角色、武器、集录、常驻），初行者记录保留在云端。当前仅完成模拟协议与归档测试，尚未配置已注册的自有客户端或进行真实用户授权，线上服务仍待验证。
+
+
+### 装备快照
+
+功能行为参考 yoimiya-kokomi/miao-plugin@058e70f16ee6396193916ad1ac0ec3ef11cd0815（MIT），基于原生 TypeScript 独立实现，采用自动保存历史与私有 owner 隔离设计，不照搬旧 UID 共享目录。

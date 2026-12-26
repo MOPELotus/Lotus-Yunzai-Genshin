@@ -579,6 +579,10 @@
     "hutao-desktop": {
       "description": "原神：胡桃云桌面授权与抽卡同步",
       "source": "plugins/genshin/hutao-desktop-command.ts"
+    },
+    "panel.snapshot": {
+      "description": "装备快照",
+      "source": "plugins/genshin/panel/snapshot-command.ts"
     }
   },
   "messages": {
@@ -3002,7 +3006,42 @@
     "hutao-desktop.changed": "操作期间档案或授权会话已变更，为保证数据一致，本次操作已停止。",
     "hutao-desktop.failed": "本次胡桃云操作失败，请稍后重试或检查授权状态。",
     "hutao-desktop.feature": "原神：胡桃云桌面授权与抽卡同步",
-    "hutao-desktop.partialUpload": "UID {uid} 本次计划上传 {total} 条记录（每批最多 5000 条，非原子操作），因部分批次失败未能全部完成：此前已确认发送 {sent} 条、云端确认新增 {saved} 条，失败批次的服务端处理结果可能未知。请先核对云端记录后再重试。"
+    "hutao-desktop.partialUpload": "UID {uid} 本次计划上传 {total} 条记录（每批最多 5000 条，非原子操作），因部分批次失败未能全部完成：此前已确认发送 {sent} 条、云端确认新增 {saved} 条，失败批次的服务端处理结果可能未知。请先核对云端记录后再重试。",
+    "panel.snapshot.title": "装备快照",
+    "panel.snapshot.subject": "原神装备历史快照归档",
+    "panel.snapshot.ownOnly": "仅限本人账号操作，不支持委托或@查询他人。",
+    "panel.snapshot.login": "请先登录并绑定本人原神角色。",
+    "panel.snapshot.changed": "账号或面板数据已变化，请重试。",
+    "panel.snapshot.failed": "读取或保存失败，请稍后重试。",
+    "panel.snapshot.empty": "暂无本地面板数据，请先更新面板。",
+    "panel.snapshot.listEmpty": "还没有保存任何历史快照。",
+    "panel.snapshot.list": "UID {uid} · 装备快照（手动 {manual}/50 · 自动 {auto}/5）",
+    "panel.snapshot.row": "{id} · {name} · {time} · {count}名角色 · {kind}",
+    "panel.snapshot.manual": "手动",
+    "panel.snapshot.auto": "自动",
+    "panel.snapshot.saved": "已保存装备快照 {name}（{id}），共 {count}名角色。",
+    "panel.snapshot.full": "手动快照已达 50 份上限，请先删除旧快照。",
+    "panel.snapshot.missing": "未找到装备快照 {id}。",
+    "panel.snapshot.deleted": "已删除 {count}份装备快照。",
+    "panel.snapshot.name": "快照名称须为 1-20 个字符，且不能包含空白或控制字符。",
+    "panel.snapshot.unknownAvatar": "快照中没有角色 {name}。",
+    "panel.snapshot.historyLabel": "历史快照 {name} · {time}；伤害按当前计算规则估算",
+    "panel.snapshot.diffTitle": "UID {uid} · {from} → {to}",
+    "panel.snapshot.diffEmpty": "两份数据装备属性没有变化",
+    "panel.snapshot.character": "{name}",
+    "panel.snapshot.weapon": "武器",
+    "panel.snapshot.slot1": "生之花",
+    "panel.snapshot.slot2": "死之羽",
+    "panel.snapshot.slot3": "时之沙",
+    "panel.snapshot.slot4": "空之杯",
+    "panel.snapshot.slot5": "理之冠",
+    "panel.snapshot.unequipped": "未装备",
+    "panel.snapshot.change": "{name} · {slot}：{before} → {after}",
+    "panel.snapshot.location": "历史装备同属性匹配：{owners}",
+    "panel.snapshot.notFound": "当前面板未发现同属性装备",
+    "panel.snapshot.ambiguous": "找到 {count}处同属性匹配，无法据此唯一识别同名装备",
+    "panel.snapshot.current": "当前",
+    "panel.snapshot.comparisonNote": "对比仅覆盖这两份面板记录的角色；同属性匹配不代表唯一装备身份"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

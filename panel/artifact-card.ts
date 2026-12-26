@@ -250,7 +250,7 @@ function drawSection(ctx: Context, writer: Writer, texture: Picture | undefined,
   });
 }
 
-export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, mode: Mode = "auto") {
+export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, mode: Mode = "auto", notice?: string) {
   const element = themeElements.has(avatar.elem) ? avatar.elem : "hydro";
   const [faces, backdrop, texture, splash, { rating, missing }, pictures] = await Promise.all([
     profileFonts(theme.resourceRoot), theme.picture("common", "bg", `bg-${element}.webp`),
@@ -271,7 +271,7 @@ export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelA
   });
   const first = Math.max(0, ...cards.slice(0, 2).map(card => card?.height ?? 0));
   const second = Math.max(0, ...cards.slice(2).map(card => card?.height ?? 0));
-  const cardsTop = 290;
+  const cardsTop = notice ? 315 : 290;
   const sections = rating ? ruleSections(avatar.name, rating) : [];
   const measure = new Canvas(1, 1).getContext("2d");
   typeset(measure, faces).font(12);
@@ -301,6 +301,11 @@ export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelA
     }
     write(`UID ${snapshot.uid} - Lv.${avatar.level}`, 640 - badgeWidth - (badge ? 5 : 0), 96, 18, { align: "right" });
     ctx.restore();
+
+    if (notice) {
+      fill(ctx, "#000b", [10, 244, width - 20, 38]);
+      write(notice, 20, 268, 12, { color: "#ffdfa0", maxWidth: width - 40 });
+    }
 
     panel(ctx, undefined, [387, 120, 253, 103], () => {
       fill(ctx, "#0006", [387, 120, 253, 103]);
