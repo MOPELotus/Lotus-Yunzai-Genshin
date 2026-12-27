@@ -5,8 +5,10 @@ import type { MessageEvent, ProtocolDeliveredReceipt } from "../../../lib/messag
 import { isPanelPhoto, type PanelPhoto } from "./theme.ts";
 
 export type AvatarPhotoContext = DelegatedPanelOriginalContext & Partial<Pick<MessageEvent, "self_id" | "user_id" | "group_id" |
-  "protocolMessage" | "isDelegated" | "privateCredentialSignal" | "message_id" | "reply_id" | "lookupReply" | "lookupMediaReply">> & {
+  "protocolMessage" | "protocolOriginals" | "protocolOriginalPurpose" | "protocolDelegation" | "isDelegated" | "privateCredentialSignal" | "message_id" | "reply_id" | "lookupReply" | "lookupMediaReply">> & {
   readonly profileOwner?: ScopedBusinessIdentity;
+  readonly normalizedMessage?: string;
+  readonly msg?: string;
   readonly adapter?: string;
   readonly message_type?: string;
   readonly message?: string | readonly { readonly type: string; readonly id?: unknown }[];
@@ -23,7 +25,7 @@ interface Owner {
   readonly explicitUid?: true;
 }
 
-interface Receipt {
+export interface AvatarPhotoRecord {
   readonly photo: PanelPhoto;
   readonly owner: Owner;
   readonly source: "card" | "request";
@@ -61,17 +63,17 @@ function messageNumber(value: string | number | undefined, adapter: "onebot" | "
   if (adapter === "milky" ? id >= 0 : id !== 0 && id >= -2_147_483_648 && id <= 2_147_483_647) return id;
 }
 
-function decode(value: unknown, now: number, scopedOwner?: string): Receipt | undefined {
+function decode(value: unknown, now: number, scopedOwner?: string): AvatarPhotoRecord | undefined {
   if (typeof value !== "string" || value.length > 4096) return;
   try {
-    const record = JSON.parse(value) as Partial<Receipt> | null;
+    const record = JSON.parse(value) as Partial<AvatarPhotoRecord> | null;
     const owner = record?.owner;
     if (record && owner && isPanelPhoto(record.photo) && positive(owner.profileId) && owner.profileId <= 255 &&
         [owner.uid, owner.region, owner.gameBiz, owner.accountId].every(field => typeof field === "string" && field.length <= 64) &&
         (owner.qq === undefined || isOriginalProfileOwner(owner.qq) || owner.qq === scopedOwner) &&
         (owner.explicitUid === undefined || owner.explicitUid === true) &&
         (record.source === "card" || record.source === "request") && positive(record.expiresAt) &&
-        record.expiresAt > now && record.expiresAt <= now + lifetime * 1000) return record as Receipt;
+        record.expiresAt > now && record.expiresAt <= now + lifetime * 1000) return record as AvatarPhotoRecord;
   } catch {
     return;
   }
@@ -82,15 +84,15 @@ export function isAvatarOriginal(message: string) {
 }
 
 export function createAvatarPhotoLedger(storage: AvatarPhotoStorage, signal: AbortSignal, now = Date.now) {
-  const recent = new Map<string, Receipt>();
+  const recent = new Map<string, AvatarPhotoRecord>();
 
-  function remember(key: string, record: Receipt) {
+  function remember(key: string, record: AvatarPhotoRecord) {
     recent.delete(key);
     recent.set(key, record);
     if (recent.size > capacity) recent.delete(recent.keys().next().value!);
   }
 
-  async function save(key: string, record: Receipt) {
+  async function save(key: string, record: AvatarPhotoRecord) {
     remember(key, record);
     try { await storage.set(key, JSON.stringify(record), lifetime); } catch { /* The in-process receipt remains valid. */ }
   }

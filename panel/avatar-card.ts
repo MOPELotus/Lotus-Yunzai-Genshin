@@ -1,3 +1,4 @@
+import { getQqBotDelegatedOriginal, registerQqBotDelegatedOriginal } from "../../../lib/adapters/qqbot-delegated-original.ts";
 import { genshinCommandOwner, genshinScopedSignal, genshinScope } from "../scoped-context.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import messageCatalog from "../i18n/zh-CN.json";
@@ -13,11 +14,11 @@ import type { DeliveryCommandReply, ProtocolDeliveryCommandReply } from "../../.
 import type { MessageReply, ProtocolDeliveredReceipt } from "../../../lib/messages.ts";
 import { findOwnedGenshinUid, ownedGenshinRole, readOwnedGenshinUid, type GenshinRoleDirectory } from "../owned-role.ts";
 import { findRankCharacter } from "../rank-statistics/stats.ts";
-import { createAvatarPhotoLedger, type AvatarPhotoContext, type AvatarPhotoStorage } from "./avatar-card-original.ts";
+import { createAvatarPhotoLedger, type AvatarPhotoContext, type AvatarPhotoStorage, type AvatarPhotoRecord } from "./avatar-card-original.ts";
 import { renderAvatarCard } from "./avatar-card-render.ts";
 import { object, officialPanel } from "./model.ts";
 import { createGenshinPanelArchive } from "./panel.ts";
-import { readPanelTheme, type PanelPhoto, type PanelTheme } from "./theme.ts";
+import { isPanelPhoto, readPanelTheme, type PanelPhoto, type PanelTheme } from "./theme.ts";
 
 const groups = {
   wife: [$t("panel.avatar-card.text_120a3a2fc2"), $t("panel.avatar-card.text_37f445e6f5"), $t("panel.avatar-card.text_55c4fadb32"), $t("panel.avatar-card.text_c02bff4a89"), $t("panel.avatar-card.text_203f1a8259")],
@@ -273,6 +274,31 @@ export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client:
       return $t("panel.avatar-card.text_8b40e241b6");
     }
   }
+  async function readOriginal(record: AvatarPhotoRecord, context: AvatarContext): Promise<MessageReply | undefined> {
+    const cap = genshinScope(context);
+    const purpose = getQqBotDelegatedOriginal(context, profiles);
+    const session = cap?.signal ?? (context.message_type === "group" ? context.groupOriginalSignal : context.privateCredentialSignal);
+    if (!genshinCommandOwner(context) || !session || session.aborted || lifecycle.aborted || record.expiresAt <= Date.now()) return;
+    const { owner } = record;
+    if (context.isDelegated && (!purpose || purpose.game !== "gs" || purpose.owner !== owner.qq ||
+        purpose.profileId !== owner.profileId || purpose.uid !== owner.uid || purpose.region !== owner.region || purpose.gameBiz !== owner.gameBiz)) return;
+    async function verify() {
+      if (record.expiresAt <= Date.now() || session?.aborted || lifecycle.aborted || cap && genshinScope(context) !== cap) return false;
+      if (purpose) await purpose.verify();
+      const qq = owner.qq ?? genshinCommandOwner(context)!;
+      const { accountId, source } = owner.explicitUid ? await readOwnedGenshinUid(profiles, qq, owner.profileId, owner.uid) :
+        await ownedGenshinRole(profiles, qq, owner.profileId);
+      const { uid, region, gameBiz } = source.role;
+      if (purpose) await purpose.verify();
+      return !session?.aborted && !lifecycle.aborted && record.expiresAt > Date.now() &&
+        (!cap || genshinScope(context) === cap) && owner.accountId === accountId && owner.uid === uid && owner.region === region && owner.gameBiz === gameBiz;
+    }
+    if (!await verify()) return;
+    const file = await (await theme()).readPhoto?.(record.photo);
+    if (!file || !await verify()) return;
+    if (context.inlineImageByteLimit !== undefined && file.byteLength > context.inlineImageByteLimit) return $t("panel.avatar-card.text_5545fa62da");
+    return { type: "image", file };
+  }
   return {
     query,
     async rememberPanelOriginal(context: AvatarPhotoContext, confirmed: number, photo: PanelPhoto, profileId: number, uid: string) {
@@ -283,31 +309,23 @@ export function createGenshinAvatarCards(profiles: GenshinRoleDirectory, client:
     },
     async rememberProtocolPanelOriginal(context: AvatarPhotoContext, receipt: ProtocolDeliveredReceipt, photo: PanelPhoto, profileId: number, uid: string) {
       const cap = genshinScope(context);
-      if (!cap || lifecycle.aborted) return;
+      if (!cap || lifecycle.aborted || context.privateCredentialSignal?.aborted || profiles !== cap.store || !isPanelPhoto(photo)) return;
       const { accountId, source } = await readOwnedGenshinUid(profiles, cap.owner, profileId, uid);
       await cap.verify();
-      await photos.protocolDelivered(context, receipt, photo, { profileId, uid, accountId,
-        region: source.role.region, gameBiz: source.role.gameBiz, explicitUid: true });
+      const owner = { qq: cap.owner, profileId, uid, accountId, region: source.role.region, gameBiz: source.role.gameBiz, explicitUid: true as const };
+      if (context.isDelegated) {
+        const record: AvatarPhotoRecord = { photo, owner, source: "card", expiresAt: Date.now() + 10_800_000 };
+        await registerQqBotDelegatedOriginal(context, receipt, { game: "gs", owner: cap.owner, profileId, uid, region: owner.region, gameBiz: owner.gameBiz },
+          async purposeContext => readOriginal(record, purposeContext), { lifetimeMs: 10_800_000 });
+        return;
+      }
+      await photos.protocolDelivered(context, receipt, photo, owner);
     },
     async original(context: AvatarContext): Promise<MessageReply | undefined> {
       try {
         const record = await photos.find(context);
-        const session = genshinScope(context)?.signal ?? (context.message_type === "group" ? context.groupOriginalSignal : context.privateCredentialSignal);
-        if (!record || !genshinCommandOwner(context) || !session || session.aborted || lifecycle.aborted) return;
-        const { owner } = record;
-        async function verify() {
-          const qq = owner.qq ?? genshinCommandOwner(context)!;
-          const { accountId, source } = owner.explicitUid ? await readOwnedGenshinUid(profiles, qq, owner.profileId, owner.uid) :
-            await ownedGenshinRole(profiles, qq, owner.profileId);
-          const { uid, region, gameBiz } = source.role;
-          return !session?.aborted && !lifecycle.aborted && owner.accountId === accountId && owner.uid === uid &&
-            owner.region === region && owner.gameBiz === gameBiz;
-        }
-        if (!await verify()) return;
-        const file = await (await theme()).readPhoto?.(record.photo);
-        if (!file || !await verify()) return;
-        if (context.inlineImageByteLimit !== undefined && file.byteLength > context.inlineImageByteLimit) return $t("panel.avatar-card.text_5545fa62da");
-        return { type: "image", file };
+        if (!record) return;
+        return await readOriginal(record, context);
       } catch { return; }
     },
   };
