@@ -629,7 +629,7 @@ function prepareCalculationContext(avatar: PanelAvatar, theme: PanelTheme, input
     if (formula.enhancedNotice) notices.push($t("panel.traveler-enhanced.conditionNote", { condition: formula.enhancedNotice }));
     return { ds, msg: notices, average: resultValue(result?.avg) ?? (result?.type === "text" ? narrated : undefined), crit: resultValue(result?.dmg), unit: result?.unit === "%" ? "%" as const : undefined };
   }
-  return {calc,calculate,base,defaults,defaultIdx,defaultKey,rule,talent,talentData,archiveMeta,starting,environment:{talent,starting,allBuffs,native,modifierAliases}};
+  return {calc,calculate,base,defaults,defaultIdx,defaultKey,rule,talent,talentData,archiveMeta,starting,usesNativeRule,environment:{talent,starting,allBuffs,native,modifierAliases}};
 }
 
 async function estimateWithEngine(avatar: PanelAvatar, theme: PanelTheme, row: number | undefined, enemyLevel: number,
@@ -660,6 +660,7 @@ async function estimateWithEngine(avatar: PanelAvatar, theme: PanelTheme, row: n
     };
     const titles: DamageRow[] = [];
     const scenarios: ({ formula: Formula; params: Json } | undefined)[] = [];
+    const contributors = new Set<typeof primary>();
     let preferred = -1;
     const seenScenes=new Set<string>();
     for(const context of contexts){
@@ -685,6 +686,7 @@ async function estimateWithEngine(avatar: PanelAvatar, theme: PanelTheme, row: n
           titles.push(average !== undefined || crit !== undefined
             ? { title: label, average, crit, ...(unit && { unit }), buffs: msg.map(text).filter(Boolean) }
             : { title: label, unavailable: true, buffs: [] });
+          if (average !== undefined || crit !== undefined) contributors.add(context);
         } catch {
           scenarios.push(undefined);
           titles.push({ title: label, unavailable: true, buffs: [] });
@@ -762,10 +764,12 @@ async function estimateWithEngine(avatar: PanelAvatar, theme: PanelTheme, row: n
         if (next) constellation.push(rowFor($t("panel.damage.text_7e0f093936", { "value1": cons + 1, "value2": Math.abs(change(here, next)).toFixed(2) }), next));
         const zero = cons === 1 ? previous : cons > 1 ? atConstellation(0) : undefined;
         if (zero && zero.average > 0) constellation.push(rowFor($t("panel.damage.text_ca0cbbf12f", { "value1": change(zero, here).toFixed(2) }), zero));
+        contributors.add(primary);
       }
     }
-    const ruleAuthors = text(rule.createdBy || (usesNativeRule ? $t("panel.damage.text_07dcbca64a") : "")).split("&").map(name => name.trim())
-      .filter(name => name && name !== "喵喵");
+    const ruleAuthors = [...new Set(contexts.filter(context => contributors.has(context)).flatMap(context =>
+      text(context.rule.createdBy || (context.usesNativeRule ? $t("panel.damage.text_07dcbca64a") : "")).split("&").map(name => name.trim())
+        .filter(name => name && name !== "喵喵")))];
     return { rows: titles, selected, enemyLevel, enemyName: text(rule.enemyName) || $t("panel.damage.text_ea05b7f949"), ruleAuthors, comparison, constellation,
       engine: engine === "auto" ? "unified" : native ? "lolomi" : "miao" };
   } catch (error) {
