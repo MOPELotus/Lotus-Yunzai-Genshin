@@ -145,3 +145,5 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 
 
 来源说明：采用 yoimiya-kokomi/miao-plugin（MIT）基线 058e70f16ee6396193916ad1ac0ec3ef11cd0815，本轮核对至 ae6c013030e1505799f3196d574b993ccd3f3291（含更新快照开关、UID锁、历史幽灵圣遗物清理）。Lotus-Yunzai TypeScript 独立适配：同 UID 锁内更新、保留私有 owner 隔离、50 手动/5 自动限额、既有群/会话功能开关管快照、新增自动保存开关、清理旧幽灵圣遗物，不复制旧 UID 共享目录。
+
+本次增量适配自 [https://github.com/yoimiya-kokomi/miao-plugin](https://github.com/yoimiya-kokomi/miao-plugin) master 分支，固定范围 ae6c013030e1505799f3196d574b993ccd3f3291 至 c968dd77514eb8dfcfb50835cda3fdceba22c934（共 3 提交 4 文件，无截断），保留 MIT 许可、历史 fork 专有差异及 Lolomi 既有规则并集，仅按范围适配并与旧来源并存，不整仓覆盖。

@@ -60,7 +60,7 @@ test("Anastasya talent uses four crit stacks and independently counts cryo/elect
   expect(evaluate("cdmg", 4)).toBeCloseTo(62.4);
   expect(evaluate("atkPct", 4, { cryoNums: 3, electroNums: 1 })).toBeCloseTo(58.5);
   expect(evaluate("mastery", 4, { cryoNums: 3, electroNums: 1 })).toBe(78);
-  expect(usefulAttr["安娜丝塔夏"].recharge).toBe(45);
+  expect(usefulAttr["安娜丝塔夏"].recharge).toBe(50);
 });
 
 test("Danica scoring changes only at the actual constellation and crit thresholds", () => {
