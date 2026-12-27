@@ -9,8 +9,8 @@ import type { AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
 import { ownedGenshinRole, type GenshinRoleProfiles } from "../owned-role.ts";
 import { renderPanelList } from "./card.ts";
 import { createGenshinShowcaseClient, genshinShowcaseTarget,
-  GenshinShowcaseError, showcaseNames } from "./showcase-client.ts";
-import { readGenshinShowcaseServer } from "./showcase-config.ts";
+  GenshinShowcaseError, genshinShowcaseName } from "./showcase-client.ts";
+import { readGenshinShowcaseSettings as readGenshinShowcaseServer, type GenshinShowcaseSettingsReader } from "./showcase-config.ts";
 import { createGenshinShowcaseStorage, mergeGenshinShowcase, type ReadPanelDeletionBoundary } from "./showcase-storage.ts";
 import { readPanelTheme, type PanelTheme } from "./theme.ts";
 import { decodeGenshinShowcaseResponse } from "./showcase-reader.ts";
@@ -62,7 +62,7 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
 }: {
   readonly scopedOwner?: Parameters<typeof createGenshinShowcaseStorage>[4]; readonly directory?: string;
   readonly readPanelDeletionBoundary?: ReadPanelDeletionBoundary; readonly privateDirectory?: string; readonly storage?: ReturnType<typeof createGenshinShowcaseStorage>;
-  readonly fetchShowcase?: ReturnType<typeof createGenshinShowcaseClient>; readonly readSelector?: typeof readGenshinShowcaseServer;
+  readonly fetchShowcase?: ReturnType<typeof createGenshinShowcaseClient>; readonly readSelector?: GenshinShowcaseSettingsReader;
   readonly groupRank?: Pick<ReturnType<typeof createGroupPanelRank>, "register">;
   readonly equipmentHistory?: { readonly snapshots: ReturnType<typeof createEquipmentSnapshotStore>;
     readPanel(qq: string, uid: string, assets: PanelTheme, includeRoster: boolean, account: string): Promise<PanelSnapshot | undefined> };
@@ -108,7 +108,7 @@ export function createGenshinShowcaseCommand(profiles: GenshinRoleProfiles, lock
         signal.throwIfAborted();
       }
       const baseline = await storage.baseline(qq, target.uid);
-      await context.reply($t("panel.showcase-command.text_f6eebec5ff", { "value1": showcaseNames[target.provider] }));
+      await context.reply($t("panel.showcase-command.text_f6eebec5ff", { "value1": genshinShowcaseName(target) }));
       await verify();
       const requestedAt = now();
       const result = await fetchShowcase(target, signal, { fresh: true });

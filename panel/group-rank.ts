@@ -20,7 +20,7 @@ import { object, type PanelAvatar, type PanelSnapshot } from "./model.ts";
 import { renderOriginalProfile } from "./original-profile.ts";
 import { estimatePanelDamage, genshinDamageEnemyLevel } from "./damage.ts";
 import { createGenshinGroupShowcaseReader } from "./showcase-reader.ts";
-import { readGenshinShowcaseServer } from "./showcase-config.ts";
+import { readGenshinShowcaseSettings as readGenshinShowcaseServer, type GenshinShowcaseSettingsReader } from "./showcase-config.ts";
 import type { PanelTheme } from "./theme.ts";
 
 export interface GroupRankContext {
@@ -147,7 +147,7 @@ export function createGroupPanelRank(directory: string, profiles: RankProfiles, 
   readonly readEnabled?: typeof readGroupPanelRankEnabled;
   readonly readLimit?: typeof readGroupPanelRankLimit;
   readonly refresh?: ReturnType<typeof createGroupRankRefresh>; readonly readShowcase?: ReturnType<typeof createGenshinGroupShowcaseReader>;
-  readonly readSelector?: typeof readGenshinShowcaseServer; readonly renderStrongest?: StrongestRenderer;
+  readonly readSelector?: GenshinShowcaseSettingsReader; readonly renderStrongest?: StrongestRenderer;
   readonly readEnemyLevel?: (qq: string) => Promise<number> } = {}) {
   const scopedQuery = profileScope && groupProfiles ? createScopedGenshinGroupRank(profileScope, groupProfiles, signal, { ...scopedOptions, render: scopedOptions?.render ?? render, renderStrongest: scopedOptions?.renderStrongest ?? ((snapshot, avatar, theme, active, limit) => renderStrongest(snapshot, avatar, theme, { signal: active, inlineImageByteLimit: limit }, genshinDamageEnemyLevel)) }) : undefined;
   const validScoped = (context: GroupRankContext) => !!profileScope && context.profileOwner === profileScope && !!context.protocolMessage && matchesScopedBusinessIdentity(profileScope, context.protocolMessage) && context.message_type === "group" && !context.isDelegated && !!groupProfiles && groupProfiles.conversationKey === profileScope.conversationKey && groupProfiles.current();

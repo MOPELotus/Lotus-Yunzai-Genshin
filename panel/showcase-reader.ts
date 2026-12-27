@@ -1,3 +1,4 @@
+import type { GenshinShowcaseSelection } from "./showcase-config.ts";
 import { object, text, avatarId, type Json } from "./model.ts";
 import { createGenshinShowcaseClient, genshinShowcaseTarget, normalizeGenshinShowcase } from "./showcase-client.ts";
 import type { PanelTheme } from "./theme.ts";
@@ -7,8 +8,8 @@ type Target = ReturnType<typeof genshinShowcaseTarget>;
 type Response = Awaited<ReturnType<ReturnType<typeof createGenshinShowcaseClient>>>;
 
 async function metadata(theme: PanelTheme, raw: Json) {
-  const roster = Array.isArray(raw.avatarInfoList) ? raw.avatarInfoList : [];
-  const ids = new Set(roster.map(row => avatarId(object(row)?.avatarId)));
+  const roster = Array.isArray(raw.avatarInfoList) ? raw.avatarInfoList : Array.isArray(raw.avatars) ? raw.avatars : [];
+  const ids = new Set(roster.map(row => avatarId(object(row)?.avatarId ?? object(row)?.id)));
   const [weapons, details] = await Promise.all([
     Promise.all(weaponTypes.map(type => theme.metadata?.("meta-gs", "weapon", type, "data.json"))),
     Promise.all([...ids].flatMap(id => {
@@ -29,7 +30,7 @@ export async function decodeGenshinShowcaseResponse(target: Target, result: Resp
 }
 
 export function createGenshinGroupShowcaseReader(fetchShowcase = createGenshinShowcaseClient()) {
-  return async (role: Parameters<typeof genshinShowcaseTarget>[0], selector: string, theme: PanelTheme, signal: AbortSignal) => {
+  return async (role: Parameters<typeof genshinShowcaseTarget>[0], selector: GenshinShowcaseSelection, theme: PanelTheme, signal: AbortSignal) => {
     const target = genshinShowcaseTarget(role, selector);
     const response = await fetchShowcase(target, signal, { fresh: true });
     signal.throwIfAborted();

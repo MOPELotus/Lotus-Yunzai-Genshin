@@ -39,8 +39,8 @@ import type { DeliveryCommandReply, ProtocolDeliveryCommandReply } from "../../.
 import type { LegacyPanelRecoveryOffer } from "../../../lib/legacy-panel-recovery-flow.ts";
 import type { ReplyOptions } from "../../../lib/messages.ts";
 import type { PanelRebuilder } from "../../../lib/panel-rebuild.ts";
-import { createGenshinShowcaseClient, genshinShowcaseTarget, showcaseNames } from "./showcase-client.ts";
-import { readGenshinShowcaseServer } from "./showcase-config.ts";
+import { createGenshinShowcaseClient, genshinShowcaseTarget, genshinShowcaseName } from "./showcase-client.ts";
+import { readGenshinShowcaseSettings as readGenshinShowcaseServer, type GenshinShowcaseSettingsReader } from "./showcase-config.ts";
 import { decodeGenshinShowcaseResponse } from "./showcase-reader.ts";
 import { panelListColumns, PanelListImageLimitError } from "./panel-list-card.ts";
 import { renderOriginalProfile } from "./original-profile.ts";
@@ -53,6 +53,7 @@ import { readTheaterStatisticsMonth, selectTheaterStatistics } from "./theater-s
 import { matchPanelPreset, presetLabel, readPanelPreset, selectPresetAvatar } from "./lolomi/presets.ts";
 import { createEquipmentSnapshotStore, equipmentSnapshotDigest, type EquipmentSnapshotGuards } from "./snapshot-store.ts";
 import { createEquipmentSnapshotCommand, matchEquipmentSnapshot } from "./snapshot-command.ts";
+import { compareSnapshotAvatars } from "./snapshot-comparison.ts";
 import { genshinSnapshotFeatureEnabled, type SnapshotFeatureContext } from "./snapshot-settings.ts";
 
 const configRoot = new URL("../../../", import.meta.url);
@@ -182,8 +183,8 @@ const renderDetail: Renderers["detail"] = (snapshot, avatar, theme, options) =>
     ? renderOriginalProfile(snapshot, avatar, theme, {
       damage: options?.damage, change: options?.change &&
         [options.change.command, options.change.equipped, options.change.reason].filter(Boolean).join(" · "),
-      displayedTalent: options?.change?.displayedTalent, snapshotNotice: options?.snapshotNotice,
-    }, options?.inlineImageByteLimit === undefined ? undefined : { inlineImageByteLimit: options.inlineImageByteLimit })
+      displayedTalent: options?.change?.displayedTalent, snapshotNotice: options?.snapshotNotice, snapshotComparison: options?.snapshotComparison,
+    }, options?.inlineImageByteLimit === undefined && !options?.signal ? undefined : { inlineImageByteLimit: options?.inlineImageByteLimit, signal: options?.signal })
     : renderPanelDetail(snapshot, avatar, theme, options);
 
 type Image = { readonly type: "image"; readonly file: Uint8Array };
@@ -225,7 +226,7 @@ export function createGenshinPanelQuery(
     readonly preferences?: ReturnType<typeof createGenshinPanelDamagePreferences>;
     readonly readPanelDeletionBoundary?: ReadPanelDeletionBoundary;
     readonly fetchShowcase?: ReturnType<typeof createGenshinShowcaseClient>;
-    readonly readShowcaseServer?: typeof readGenshinShowcaseServer;
+    readonly readShowcaseServer?: GenshinShowcaseSettingsReader;
     readonly groupRank?: Pick<ReturnType<typeof createGroupPanelRank>, "observe"> &
       Partial<Pick<ReturnType<typeof createGroupPanelRank>, "listMarkers" | "register">> &
       { allows(context: GroupRankContext): boolean | Promise<boolean> };
@@ -316,17 +317,21 @@ export function createGenshinPanelQuery(
     readPanel: async (qq, uid, assets, account) => mergeGenshinShowcase(await store.readPanel(qq, uid, assets, false, account),
       await showcase.read(qq, uid, assets)),
     discardedAt: store.discardedAt, theme, signal, now, enabled: snapshotEnabled,
-    async render(snapshot, avatar, assets, mode, label, context, qq) {
-      const level = mode === "artifacts" ? undefined : await preferences.level(qq);
+    async compare(before, after, assets, context, qq) {
+      const active = genshinScopedSignal(context, signal);
+      return compareSnapshotAvatars(before, after, assets, { enemyLevel: await preferences.level(qq), signal: active });
+    },
+    async render(snapshot, avatar, assets, mode, label, context, qq, snapshotComparison) {
+      const level = mode === "artifacts" ? undefined : snapshotComparison?.values.enemyLevel ?? await preferences.level(qq);
       const damage = mode === "artifacts" ? undefined : await estimatePanelDamage(avatar, assets, undefined, level,
         { includeComparison: mode === "damage" });
       if (mode === "damage") {
         if (!damage || "message" in damage) return damage?.message ?? $t("panel.panel.text_43069ebbb6");
-        const { png } = await (render.damage ?? renderDamageCard)(snapshot, avatar, assets, damage, { snapshotNotice: label });
+        const { png } = await (render.damage ?? renderDamageCard)(snapshot, avatar, assets, damage, { snapshotNotice: label, snapshotComparison, inlineImageByteLimit: context.inlineImageByteLimit, signal: genshinScopedSignal(context, signal) });
         return { type: "image", file: png };
       }
-      const { png } = await render.detail(snapshot, avatar, assets, { pane: mode, snapshotNotice: label,
-        damage: damage && "rows" in damage ? damage : undefined, inlineImageByteLimit: context.inlineImageByteLimit });
+      const { png } = await render.detail(snapshot, avatar, assets, { pane: mode, snapshotNotice: label, snapshotComparison,
+        damage: damage && "rows" in damage ? damage : undefined, inlineImageByteLimit: context.inlineImageByteLimit, signal: genshinScopedSignal(context, signal) });
       return { type: "image", file: png };
     },
   });
@@ -672,7 +677,7 @@ export function createGenshinPanelQuery(
             const target = genshinShowcaseTarget(role, await readShowcaseServer());
             await verify();
             let delivered = false;
-            const reply = $t("panel.panel.text_e992575344", { "value1": showcaseNames[target.provider] });
+            const reply = $t("panel.panel.text_e992575344", { "value1": genshinShowcaseName(target) });
             if (await context.reply(reply, false, replyConfirmationOptions(context, () => { delivered = true; })) === true && delivered) {
               await verify();
               if ((await panelDeletionBoundary(qq, uid) ?? 0) !== baseline.discarded) throw new ProfileError("changed", $t("panel.panel.text_93950d2460"));

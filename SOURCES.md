@@ -147,3 +147,9 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 来源说明：采用 yoimiya-kokomi/miao-plugin（MIT）基线 058e70f16ee6396193916ad1ac0ec3ef11cd0815，本轮核对至 ae6c013030e1505799f3196d574b993ccd3f3291（含更新快照开关、UID锁、历史幽灵圣遗物清理）。Lotus-Yunzai TypeScript 独立适配：同 UID 锁内更新、保留私有 owner 隔离、50 手动/5 自动限额、既有群/会话功能开关管快照、新增自动保存开关、清理旧幽灵圣遗物，不复制旧 UID 共享目录。
 
 本次增量适配自 [https://github.com/yoimiya-kokomi/miao-plugin](https://github.com/yoimiya-kokomi/miao-plugin) master 分支，固定范围 ae6c013030e1505799f3196d574b993ccd3f3291 至 c968dd77514eb8dfcfb50835cda3fdceba22c934（共 3 提交 4 文件，无截断），保留 MIT 许可、历史 fork 专有差异及 Lolomi 既有规则并集，仅按范围适配并与旧来源并存，不整仓覆盖。
+
+
+基于 [yoimiya-kokomi/miao-plugin](https://github.com/yoimiya-kokomi/miao-plugin/commit/8ba68eb2623e24d6fd782611be32211ecc6ce623)（SHA `8ba68eb2623e24d6fd782611be32211ecc6ce623`，MIT 许可，已由 GitHub license API 及本地 `plugins/genshin/panel/miao/LICENSE` 核实）的公开展柜机制，扩展原神与星铁自定义展柜 URL、显示名称及多格式兼容；既有数据源保持不变，配置由主人鉴权保存，请求仅发送公开 UID 且不附带账号凭据；仅限当前适用范围，未全量移植旧插件。
+
+
+来源说明：参考 [NotIvny/ark-plugin](https://github.com/NotIvny/ark-plugin/commit/03a2bf80206cbd30eec87b34be0cfb7c3f6ac3a2)（`6648f33af7f99a6ac9d217429bdc1c4a45700756` → `03a2bf80206cbd30eec87b34be0cfb7c3f6ac3a2`，MIT 许可，已由 GitHub license API 及本地 `plugins/genshin/rank-statistics/LICENSE` 核实）。此处仅补全既有装备快照的比较结果，以独立 Bun/TS 实现属性、评分、同口径伤害差额、历史卡附表及完整对比文字。两边均按当前规则重算，并非历史实战记录；整份比较要求同角色/元素，仅伤害条目额外要求同敌人、engine 与伤害语义键，不匹配或缺失项不计为 0。未移植 backup rank wrapper 与旧 JS 层，也不代表采用整库。 装备快照文字比较按页完整读取，每页最多120数据行以遵守消息节点预算；图片超出inline预算时沿用GPU高低分辨率机制，预算仍不足则转为文字提示，不使用软件渲染。

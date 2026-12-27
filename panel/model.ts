@@ -6,6 +6,7 @@ import { alias } from "./miao/character-alias.ts";
 import { artifactMainIdMapping, propertyType2attrName } from "./miao/property-mappings.ts";
 import { attrIdMap, attrPct, basicNum, mainIdMap } from "./miao/artifact-tables.ts";
 import { readTravelerEnhancedProudSkills } from "./enhanced-passives.ts";
+import { normalizePublicServiceName } from "../../../packages/http/public-service-url.ts";
 
 export type Json = Record<string, unknown>;
 type TalentKey = "a" | "e" | "q";
@@ -37,7 +38,7 @@ const displayPropertyKeys: Readonly<Record<number, string>> = {
   26: "heal", 30: "phy", 40: "pyro", 41: "electro", 42: "hydro", 43: "dendro", 44: "anemo", 45: "geo", 46: "cryo",
 };
 const fixedKeys = new Set(["mastery", "hpPlus", "defPlus", "atkPlus"]);
-const archiveSources = new Set(["enka", "change", "miao", "mgg", "hutao", "homo", "mysPanel", "customize", "share"]);
+const archiveSources = new Set(["enka", "change", "miao", "mgg", "hutao", "homo", "mysPanel", "customize", "share", "customGs"]);
 
 export const object = (value: unknown): Json | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Json : undefined;
@@ -92,7 +93,7 @@ export interface PanelAvatar {
   readonly _source: string;
   readonly _time?: number;
   readonly _talent?: number;
-  readonly _lotus?: { readonly properties?: readonly PanelProperty[] };
+  readonly _lotus?: { readonly properties?: readonly PanelProperty[]; readonly sourceName?: string };
 }
 export interface PanelSnapshot {
   readonly uid: string;
@@ -710,7 +711,9 @@ export function readPanel(uid: string, raw: unknown, catalog: PanelCatalog, isLe
       weapon: weapon(object(row.weapon)), artis, _source: basicRosterEntry || archiveSources.has(source) ? source : "local",
       _time: whole(row._time, Number.MAX_SAFE_INTEGER),
       ...(isLegacy && includeMysRoster && { _talent: whole(row._talent, Number.MAX_SAFE_INTEGER) }),
-      _lotus: storedDetails && { properties: storedProperties(storedDetails.properties) },
+      _lotus: storedDetails && { properties: storedProperties(storedDetails.properties),
+        ...(source === "customGs" && typeof storedDetails.sourceName === "string" &&
+          { sourceName: normalizePublicServiceName(storedDetails.sourceName, "") }) },
     };
   }
   const face = root?.rosterFace ?? root?.face;

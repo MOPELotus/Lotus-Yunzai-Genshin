@@ -14,6 +14,7 @@ import { renderGenshinCard, renderGenshinCardForChat } from "../card-render.ts";
 import { damageTrialLabel } from "./damage.ts";
 import type { originalProfileData } from "./original-profile.ts";
 import type { PanelTheme, Picture } from "./theme.ts";
+import { drawSnapshotComparison, snapshotComparisonHeight } from "./snapshot-comparison-card.ts";
 
 type Model = NonNullable<Awaited<ReturnType<typeof originalProfileData>>>;
 type Drawing = Parameters<Parameters<typeof renderGenshinCard>[2]>[0];
@@ -331,7 +332,7 @@ export function drawOriginalProfileHero(ctx: Drawing, { font, write }: TextWrite
   ctx.save();
   shadow(ctx, "#000", 1, 1);
   write([data.dataSource && $t("panel.original-profile-skia.text_c6951992e6") + data.dataSource, data.updateTime].filter(Boolean).join("  "),
-    580, 505, 12, { align: "right", color: "#ffffffd9" });
+    580, 505, 12, { align: "right", color: "#ffffffd9", maxWidth: 560 });
   ctx.restore();
 }
 
@@ -362,7 +363,8 @@ export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode:
     damageMeasure && (line => damageMeasure.measureText(line).width <= 210));
   const damageHeight = rows.length ? 115 + damageTitles.height : 0;
   const bodyEnd = (damageHeight ? damageTop : damageTop - 10) + damageHeight;
-  const contentEnd = bodyEnd + (ark ? arkPanelHeight + 10 : 0);
+  const comparisonTop = bodyEnd + (ark ? arkPanelHeight + 10 : 0);
+  const contentEnd = comparisonTop + snapshotComparisonHeight(model.snapshotComparison);
   const height = contentEnd + 37;
   // Coordinates are the fixed original CSS dimensions before its 1.4 display transform.
   // Skia draws these vectors and glyphs directly at the target pixel ratio.
@@ -501,6 +503,7 @@ export async function drawOriginalProfile(model: Model, theme: PanelTheme, mode:
       });
     });
     if (ark) drawArkPanelStats(ctx, ark, "gs", 10, bodyEnd + 10, 575);
+    if (model.snapshotComparison) drawSnapshotComparison(ctx, type, model.snapshotComparison, 10, comparisonTop + 5, 575);
     ctx.save();
     shadow(ctx, "#000", 1, 1);
     write("Lotus-Yunzai", 305, contentEnd + 24, 14, { align: "center" });

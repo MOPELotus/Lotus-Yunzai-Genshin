@@ -3132,7 +3132,26 @@
     "panel.snapshot.settings.autoSaveLabel": "更新面板前自动保存装备快照",
     "panel.snapshot.settings.autoSaveHint": "仅控制更新面板前的自动快照；关闭后不影响面板更新，主开关关闭时也不会保存。",
     "panel.snapshot.settings.disabled": "原神装备快照功能已关闭。",
-    "panel.snapshot.settings.invalid": "装备快照设置值无效。"
+    "panel.snapshot.settings.invalid": "装备快照设置值无效。",
+    "panel.showcase-config.customName": "自定义展柜",
+    "panel.snapshot.comparison.heading": "数值比较：{from} → {to}",
+    "panel.snapshot.comparison.recalculated": "两边均按当前规则重新计算，非历史战斗记录。",
+    "panel.snapshot.comparison.attribute": "{name}：{before} → {after}（差额 {delta}）",
+    "panel.snapshot.comparison.before": "基准",
+    "panel.snapshot.comparison.after": "目标",
+    "panel.snapshot.comparison.delta": "差额",
+    "panel.snapshot.comparison.scoreLabel": "圣遗物总分",
+    "panel.snapshot.comparison.critLabel": "{title}暴击",
+    "panel.snapshot.comparison.averageLabel": "{title}期望",
+    "panel.snapshot.comparison.more": "卡片还有 {count} 个比较项，请发送 #快照对比 查看完整文字",
+    "panel.snapshot.comparison.missing": "无相同口径的可比较数据（缺失项不计为 0）",
+    "panel.snapshot.comparison.page": "第 {page}/{pages} 页",
+    "panel.snapshot.comparison.nextPage": "发送 {command} 查看下一页",
+    "panel.snapshot.comparison.invalidPage": "页码无效，请输入 1-{pages} 之间的页码",
+    "panel.showcase-config.customNameLabel": "原神自定义服务名称",
+    "panel.showcase-config.customUrlLabel": "原神自定义面板地址",
+    "panel.showcase-config.customNameHint": "面板卡片显示名称，留空则使用默认名称；卡片仅展示名称，不展示 URL",
+    "panel.showcase-config.customUrlHint": "公开展柜 HTTP(S) 地址，支持 {uid} 占位符、路径前缀或末尾 = 参数；禁止包含用户名、密码或 # 片段，仅发送公开 UID，不附带账号凭据"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {

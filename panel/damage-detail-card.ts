@@ -4,7 +4,7 @@ const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { layoutTrialDamageTitles, trialDamageTitleLineHeight } from "../../../lib/panel-trial-display.ts";
 import { groupPanelNumber } from "../../../lib/group-panel-rank-settings.ts";
 import { Canvas } from "skia-canvas";
-import { renderGenshinCard } from "../card-render.ts";
+import { renderGenshinCard, renderGenshinCardForChat } from "../card-render.ts";
 import type { EquipmentNotice } from "./card.ts";
 import { damageTrialLabel, type DamageComparison, type DamageEstimate, type DamageRow } from "./damage.ts";
 import type { PanelAvatar, PanelSnapshot } from "./model.ts";
@@ -13,6 +13,7 @@ import {
   drawOriginalProfileBackdrop, drawOriginalProfileHero, fill, panel, readOriginalProfileHero, shadow, typeset,
 } from "./original-profile-skia.ts";
 import type { PanelTheme, Picture } from "./theme.ts";
+import { drawSnapshotComparison, snapshotComparisonHeight, type SnapshotComparisonDisplay } from "./snapshot-comparison-card.ts";
 
 type Context = Parameters<Parameters<typeof renderGenshinCard>[2]>[0];
 type Mode = Parameters<typeof renderGenshinCard>[3];
@@ -210,7 +211,7 @@ function drawBuffs(ctx: Context, writer: Writer, texture: Picture | undefined,
 }
 
 export async function renderDamageCard(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, model: Result,
-  { mode = "auto", profileId = 1, change, snapshotNotice }: { readonly mode?: Mode; readonly profileId?: number; readonly change?: EquipmentNotice; readonly snapshotNotice?: string } = {}) {
+  { mode = "auto", profileId = 1, change, snapshotNotice, snapshotComparison, inlineImageByteLimit, signal }: { readonly mode?: Mode; readonly profileId?: number; readonly change?: EquipmentNotice; readonly snapshotNotice?: string; readonly snapshotComparison?: SnapshotComparisonDisplay; readonly inlineImageByteLimit?: number; readonly signal?: AbortSignal } = {}) {
   const display: DisplayDamage = (value, unit) => value === undefined ? "—" :
     (typeof value === "number" ? groupPanelNumber(number.format(value), theme.commaGroup) : value) + (unit ?? "");
   const profile = await originalProfileData(snapshot, avatar, theme, { allowMissingTheme: true,
@@ -244,10 +245,11 @@ export async function renderDamageCard(snapshot: PanelSnapshot, avatar: PanelAva
   const tableHeight = 115 + titles.height;
   const matrixTop = tableTop + tableHeight + 10;
   const buffsTop = matrixTop + (matrixHeight ? matrixHeight + 10 : 0);
-  const contentEnd = buffsTop + buffsHeight;
+  const comparisonTop = buffsTop + buffsHeight;
+  const contentEnd = comparisonTop + snapshotComparisonHeight(snapshotComparison);
   const height = contentEnd + 37;
 
-  return renderGenshinCard(layoutWidth, height, ctx => {
+  const draw: Parameters<typeof renderGenshinCard>[2] = ctx => {
     const writer = typeset(ctx, hero.faces);
     const { write } = writer;
     drawOriginalProfileBackdrop(ctx, hero.backdrop, height);
@@ -267,9 +269,12 @@ export async function renderDamageCard(snapshot: PanelSnapshot, avatar: PanelAva
     damageTable(ctx, writer, texture, model, tableTop, profileId, display, titles);
     if (comparison && selected) drawMatrix(ctx, writer, texture, comparison, selected, model.selected, profile.data.abbr, notes, matrixTop, matrixHeight, display);
     drawBuffs(ctx, writer, texture, buffs, buffsTop, buffsHeight);
+    if (snapshotComparison) drawSnapshotComparison(ctx, writer, snapshotComparison, x, comparisonTop + 5, width);
     ctx.save();
     shadow(ctx, "#000", 1, 1);
     write($t("panel.damage-detail-card.text_3867834e77"), 305, contentEnd + 24, 14, { align: "center" });
     ctx.restore();
-  }, mode, { displayWidth, scale: profile.scale });
+  };
+  return inlineImageByteLimit === undefined && !signal ? renderGenshinCard(layoutWidth, height, draw, mode, { displayWidth, scale: profile.scale })
+    : renderGenshinCardForChat(layoutWidth, height, draw, mode, { displayWidth, inlineImageByteLimit, signal });
 }

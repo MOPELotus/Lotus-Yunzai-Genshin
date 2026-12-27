@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { ImageSizeLimitError } from "@lotus-yunzai/skia";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -9,6 +10,8 @@ import { createGenshinShowcaseCommand, matchGenshinShowcase } from "./showcase-c
 import { createGenshinShowcaseStorage } from "./showcase-storage.ts";
 import type { PanelAvatar, PanelSnapshot } from "./model.ts";
 import type { PanelTheme } from "./theme.ts";
+import type { SnapshotComparisonDisplay } from "./snapshot-comparison-card.ts";
+import { equipmentSnapshotComparisonPage, matchEquipmentSnapshot } from "./snapshot-command.ts";
 const uid = "100123456", id = "10000046";
 const avatar: PanelAvatar = { id: Number(id), name: "胡桃", elem: "pyro", level: 80, talent: { a: 8, e: 8, q: 8 }, artis: {},
   weapon: { name: "护摩之杖", level: 80, affix: 1 }, _source: "enka", _time: 1000 };
@@ -18,7 +21,7 @@ const theme: PanelTheme = { characters: { [id]: { name: "胡桃", elem: "pyro", 
 async function fixture(run: (args: {
   query: ReturnType<typeof createGenshinPanelQuery>; archive: ReturnType<typeof createGenshinPanelArchive>;
   context: { user_id: number; message_type: "private"; privateCredentialSignal: AbortSignal; featureAllowed: (names: readonly string[]) => boolean };
-  rendered: () => PanelSnapshot | undefined; changeLogin: () => Promise<void>;
+  rendered: () => PanelSnapshot | undefined; comparison: () => SnapshotComparisonDisplay | undefined; changeLogin: () => Promise<void>;
   setRenderHook: (hook: () => Promise<void>) => void;
   setFetchHook: (hook: () => Promise<void>) => void;
   archiveDirectory: string; profiles: ReturnType<typeof createProfileStore>;
@@ -37,6 +40,7 @@ async function fixture(run: (args: {
     const snapshotGuards = { autoSaveEnabled: () => autoEnabled };
     const archiveDirectory = join(dir, "panels"), archive = createGenshinPanelArchive(lockFile, { archiveDirectory, legacyDirectory: "", snapshotGuards });
     await archive.update({ qq: "42", uid }, async () => {}, () => ({ document: panel, result: undefined }));
+    let comparison: SnapshotComparisonDisplay | undefined;
     let rendered: PanelSnapshot | undefined, renderHook = async () => {}, fetchHook = async () => {};
     const profiles = createProfileStore(dir);
     const query = createGenshinPanelQuery(profiles, {
@@ -44,7 +48,7 @@ async function fixture(run: (args: {
         revision: source.revision, refreshedCookie: false }; },
     }, lockFile, controller.signal, { archiveDirectory, legacyDirectory: "", snapshotGuards, now: () => 2000, theme: async () => theme,
       render: { async list() { return { png: Uint8Array.of(1) }; }, async detail(snapshot, _avatar, _assets, options) {
-        rendered = snapshot;
+        rendered = snapshot; comparison = options?.snapshotComparison;
         expect(options?.change).toBeUndefined();
         expect(typeof options?.snapshotNotice).toBe("string");
         await renderHook();
@@ -52,7 +56,7 @@ async function fixture(run: (args: {
       } } });
     await run({ query, archive, context: { user_id: 42, message_type: "private", privateCredentialSignal: controller.signal,
       featureAllowed: names => featureEnabled || !names.includes("装备快照") },
-      rendered: () => rendered, changeLogin: () => writeLogin("90043"), setRenderHook: hook => { renderHook = hook; }, archiveDirectory, profiles,
+      rendered: () => rendered, comparison: () => comparison, changeLogin: () => writeLogin("90043"), setRenderHook: hook => { renderHook = hook; }, archiveDirectory, profiles,
       setFetchHook: hook => { fetchHook = hook; },
       setAutoEnabled: enabled => { autoEnabled = enabled; }, setFeatureEnabled: enabled => { featureEnabled = enabled; } });
   } finally { controller.abort(); await rm(dir, { recursive: true, force: true }); }
@@ -191,5 +195,74 @@ test("owned showcase refresh saves combined history; explicit public UID refresh
     let callbacks = 0;
     expect(await storage.replace("42", panel, stale, async () => {}, async () => { callbacks++; })).toBeUndefined();
     expect(callbacks).toBe(0);
+  });
+});
+
+
+test("historical cards retain their archived target and compare it against the current owned panel", async () => {
+  await fixture(async ({ query, archive, context, comparison, rendered }) => {
+    await archive.update({ qq: "42", uid }, async () => {}, () => ({ document: { ...panel, avatars: {
+      [id]: { ...avatar, _lotus: { properties: [{ key: "atk", value: "1,000.0" }] } },
+    } }, result: undefined }));
+    await query("#保存装备快照 属性基准 档案2", context);
+    const saved = (await archive.snapshots.list("42", uid, theme, 0))[0]!;
+    await archive.update({ qq: "42", uid }, async () => {}, () => ({ document: { ...panel, avatars: {
+      [id]: { ...avatar, _lotus: { properties: [{ key: "atk", value: "1,200.0" }] } },
+    } }, result: undefined }));
+    expect(await query(`#装备快照 ${saved.id.slice(0, 8)} 胡桃面板 档案2`, context)).toMatchObject({ type: "image" });
+    expect(rendered()?.avatars[id]?._lotus?.properties?.[0]?.value).toBe("1000");
+    expect(comparison()).toMatchObject({ beforeLabel: "当前", afterLabel: "属性基准", values: {
+      attributes: [{ key: "atk", before: 1200, after: 1000, delta: -200, percent: false }],
+    } });
+    const diff = await query(`#快照对比 ${saved.id.slice(0, 8)} 当前 档案2`, context);
+    expect(typeof diff).toBe("string");
+    expect(diff).toContain("1,000.0 → 1,200.0（差额 +200.0）");
+    expect(diff).toContain("非历史战斗记录");
+    expect((await archive.readPanel("42", uid, theme))?.avatars[id]?._lotus?.properties?.[0]?.value).toBe("1200");
+  });
+});
+
+
+test("snapshot comparison pagination preserves every row while bounding each protocol reply", () => {
+  const rows = Array.from({ length: 2001 }, (_, i) => `row-${i}`);
+  const collected: string[] = [];
+  for (let page = 1; page <= 17; page++) {
+    const result = equipmentSnapshotComparisonPage(rows, page);
+    expect(result.pages).toBe(17);
+    expect(result.rows!.length).toBeLessThanOrEqual(120);
+    expect(Math.ceil((result.rows!.length + 2) / 16)).toBeLessThanOrEqual(8);
+    collected.push(...result.rows!);
+  }
+  expect(collected).toEqual(rows);
+  expect(equipmentSnapshotComparisonPage(rows, 18).rows).toBeUndefined();
+  expect(equipmentSnapshotComparisonPage(rows, 0).rows).toBeUndefined();
+  expect(matchEquipmentSnapshot("#装备快照对比 aaaaaaaa 当前 第2页 档案2")).toMatchObject({ kind: "diff", page: 2, profileId: 2 });
+  expect(matchEquipmentSnapshot("#快照对比 aaaaaaaa 第3页")).toMatchObject({ kind: "diff", page: 3 });
+  expect(matchEquipmentSnapshot("#快照对比 aaaaaaaa 第0页")).toBeUndefined();
+});
+
+test("deleting a selected history or changing its current baseline during drawing suppresses stale comparison delivery", async () => {
+  for (const action of ["delete", "baseline"] as const) await fixture(async ({ query, archive, context, setRenderHook }) => {
+    await query("#保存装备快照 初始 档案2", context);
+    const saved = (await archive.snapshots.list("42", uid, theme, 0))[0]!;
+    setRenderHook(async () => {
+      if (action === "delete") await archive.snapshots.remove("42", uid, theme, 0, [saved.id], async () => {});
+      else await archive.update({ qq: "42", uid }, async () => {}, () => ({ document: { ...panel, avatars: {
+        [id]: { ...avatar, weapon: { ...avatar.weapon!, level: 90 } },
+      } }, result: undefined }));
+    });
+    const result = await query(`#装备快照 ${saved.id.slice(0, 8)} 胡桃面板 档案2`, context);
+    expect(typeof result).toBe("string");
+    expect(result).toContain("数据已变化");
+  });
+});
+
+
+test("snapshot image budget failures return the existing precise size error instead of a generic failure", async () => {
+  await fixture(async ({ query, archive, context, setRenderHook }) => {
+    await query("#保存装备快照 初始 档案2", context);
+    const saved = (await archive.snapshots.list("42", uid, theme, 0))[0]!;
+    setRenderHook(async () => { throw new ImageSizeLimitError("fixture-image-budget"); });
+    expect(await query(`#装备快照 ${saved.id.slice(0, 8)} 胡桃面板 档案2`, context)).toBe("fixture-image-budget");
   });
 });

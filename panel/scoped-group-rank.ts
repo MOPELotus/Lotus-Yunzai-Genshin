@@ -4,7 +4,7 @@ import { renderRankPages } from "../../../lib/rank-pages.ts";
 import { availableRankMode, displayedRankScore, projectRankAvatar, rankModeNames, type RankAvatar, type RankMode, type resolveGroupPanelRank } from "./group-rank-model.ts";
 import { renderGroupPanelRank } from "./card.ts";
 import { createGenshinGroupShowcaseReader } from "./showcase-reader.ts";
-import { readGenshinShowcaseServer } from "./showcase-config.ts";
+import { readGenshinShowcaseSettings as readGenshinShowcaseServer, type GenshinShowcaseSettingsReader } from "./showcase-config.ts";
 import type { PanelSnapshot, PanelAvatar } from "./model.ts";
 import type { PanelTheme } from "./theme.ts";
 
@@ -16,7 +16,7 @@ type Ranked = {readonly binding:QqBotGroupProfile;readonly snapshot:PanelSnapsho
 export interface ScopedGenshinRankOptions {
  readonly readPublic?: (entry:QqBotGroupProfile,theme:PanelTheme,signal:AbortSignal)=>Promise<ScopedGenshinPublicResult>;
  readonly readShowcase?:ReturnType<typeof createGenshinGroupShowcaseReader>;
- readonly readSelector?:typeof readGenshinShowcaseServer;
+ readonly readSelector?:GenshinShowcaseSettingsReader;
  readonly project?:typeof projectRankAvatar;
  readonly render?: (...args:Parameters<typeof renderGroupPanelRank>)=>Promise<{readonly png:Uint8Array}>;
  readonly renderStrongest?: (snapshot:PanelSnapshot,avatar:PanelAvatar,theme:PanelTheme,signal:AbortSignal,limit?:number)=>Promise<{readonly png:Uint8Array}>;

@@ -5,10 +5,13 @@ import type { GameRole } from "@lotus-yunzai/account";
 import { withReadRetries } from "@lotus-yunzai/http";
 import { avatarId, object, panelElement, readPanel, text, whole, type Json, type PanelCatalog, type PanelSnapshot } from "./model.ts";
 import { readTravelerEnhancedProudSkills } from "./enhanced-passives.ts";
+import { createHash } from "node:crypto";
+import { buildPublicServiceUrl, normalizePublicServiceName } from "../../../packages/http/public-service-url.ts";
+import type { GenshinShowcaseSelection } from "./showcase-config.ts";
 
-export type ShowcaseProvider = "mgg" | "enka" | "hutao";
-export const showcaseNames: Readonly<Record<ShowcaseProvider, string>> = { mgg: "MiniGG", enka: "Enka", hutao: "Hutao" };
-const endpoints: Readonly<Record<ShowcaseProvider, string>> = {
+export type ShowcaseProvider = "mgg" | "enka" | "hutao" | "custom";
+export const showcaseNames: Readonly<Record<ShowcaseProvider, string>> = { mgg: "MiniGG", enka: "Enka", hutao: "Hutao", custom: $t("panel.showcase-config.customName") };
+const endpoints: Readonly<Record<Exclude<ShowcaseProvider, "custom">, string>> = {
   mgg: "https://profile.microgg.cn/api/uid/", enka: "https://enka.network/api/uid/", hutao: "https://enka-api.hut.ao/",
 };
 const regions: Readonly<Record<string, string>> = {
@@ -22,7 +25,8 @@ const maxBytes = 1024 * 1024;
 const maxEntries = 256;
 export class GenshinShowcaseError extends Error {}
 
-export function genshinShowcaseTarget(role: Pick<GameRole, "uid" | "region" | "gameBiz">, selector: string) {
+export function genshinShowcaseTarget(role: Pick<GameRole, "uid" | "region" | "gameBiz">, selection: GenshinShowcaseSelection) {
+  const selector = typeof selection === "string" ? selection : selection.selector;
   const { uid } = role;
   const prefix = /^(?:18|[1-9])\d{8}$/u.test(uid) ? uid.slice(0, -8) : "";
   const region = regions[prefix];
@@ -31,10 +35,17 @@ export function genshinShowcaseTarget(role: Pick<GameRole, "uid" | "region" | "g
   if (!region || Number(uid) < 100000006 || (role.region && role.region !== region) || (role.gameBiz && role.gameBiz !== gameBiz)) {
     throw new GenshinShowcaseError($t("panel.showcase-client.text_b6a2fabb9f"));
   }
-  if (!/^[0-4]{1,3}$/u.test(selector)) throw new GenshinShowcaseError($t("panel.showcase-client.text_33ea42b794"));
+  if (!/^[0-5]{1,3}$/u.test(selector)) throw new GenshinShowcaseError($t("panel.showcase-client.text_33ea42b794"));
   const code = selector[regionIndex] ?? selector[0];
   if (code === "1") throw new GenshinShowcaseError($t("panel.showcase-client.text_b42c00b1db"));
-  const provider: ShowcaseProvider = code === "4" ? "hutao" : code === "2" || code === "0" && regionIndex === 2 ? "enka" : "mgg";
+  if (code === "5") {
+    const endpoint = typeof selection !== "string" && buildPublicServiceUrl(selection.url, uid);
+    if (!endpoint) throw new GenshinShowcaseError($t("panel.showcase-client.text_33ea42b794"));
+    return { uid, provider: "custom" as const, endpoint,
+      serviceKey: createHash("sha256").update(selection.url.trim()).digest("hex"),
+      name: normalizePublicServiceName(selection.name, showcaseNames.custom) };
+  }
+  const provider = code === "4" ? "hutao" as const : code === "2" || code === "0" && regionIndex === 2 ? "enka" as const : "mgg" as const;
   if (provider === "mgg" && regionIndex === 2) throw new GenshinShowcaseError($t("panel.showcase-client.text_8648490c04"));
   return { uid, provider } as const;
 }
@@ -66,24 +77,29 @@ async function responseJson(response: Response, signal: AbortSignal): Promise<un
 }
 
 type Target = ReturnType<typeof genshinShowcaseTarget>;
+export function genshinShowcaseName(target: Target) {
+  return target.provider === "custom" ? target.name : showcaseNames[target.provider];
+}
 type Entry = { readonly raw: Json; readonly acquiredAt: number; readonly until: number };
 export function createGenshinShowcaseClient(transport: typeof fetch = fetch, now = Date.now) {
   const request = withReadRetries(transport);
   const cache = new Map<string, Entry>();
-  const cooldown = new Map<ShowcaseProvider, number>();
+  const cooldown = new Map<string, number>();
   const pending = new Set<string>();
-  return async ({ uid, provider }: Target, signal: AbortSignal, { fresh = false } = {}) => {
+  return async (target: Target, signal: AbortSignal, { fresh = false } = {}) => {
+    const { uid, provider } = target;
     signal.throwIfAborted();
-    const key = `${provider}:${uid}`;
+    const service = provider === "custom" ? target.serviceKey : provider;
+    const key = `${service}:${uid}`;
     const date = now();
     const existing = cache.get(key);
     if (!fresh && existing && date < existing.until) return existing;
     if (pending.has(key)) throw new GenshinShowcaseError($t("panel.showcase-client.text_af546048bf"));
-    if (date < (cooldown.get(provider) ?? 0)) throw new GenshinShowcaseError($t("panel.showcase-client.text_c4843237cf"));
+    if (date < (cooldown.get(service) ?? 0)) throw new GenshinShowcaseError($t("panel.showcase-client.text_c4843237cf"));
     pending.add(key);
     try {
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-      const endpoint = new URL(uid, endpoints[provider]);
+      const endpoint = provider === "custom" ? new URL(target.endpoint) : new URL(uid, endpoints[provider]);
       // Match the official Enka endpoint; it otherwise redirects to the trailing-slash route.
       if (provider === "enka") endpoint.pathname += "/";
       const response = await request(endpoint, { method: "GET", credentials: "omit", redirect: "error", signal: deadline,
@@ -95,15 +111,33 @@ export function createGenshinShowcaseClient(transport: typeof fetch = fetch, now
       if (!response.ok) {
         if (response.status === 429) {
           const seconds = Number(response.headers.get("retry-after"));
-          cooldown.set(provider, now() + (Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 3600) : 60) * 1000);
+          cooldown.set(service, now() + (Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 3600) : 60) * 1000);
         }
         await response.body?.cancel().catch(() => undefined);
         if (response.status === 404) throw new GenshinShowcaseError($t("panel.showcase-client.text_39ea5e4770"));
         if (response.status === 429) throw new GenshinShowcaseError($t("panel.showcase-client.text_c4843237cf"));
-        throw new GenshinShowcaseError($t("panel.showcase-client.text_175368f9cb", { "value1": showcaseNames[provider] }));
+        throw new GenshinShowcaseError($t("panel.showcase-client.text_175368f9cb", { "value1": genshinShowcaseName(target) }));
       }
       const raw = object(await responseJson(response, deadline));
       deadline.throwIfAborted();
+      if (provider === "custom" && typeof raw?.status === "number") {
+        const data = object(raw.data);
+        const claimed = [raw.uid, data?.uid].filter(value => value !== undefined);
+        if (raw.status !== 0 || raw.version !== 2 || !data || !claimed.length ||
+            claimed.some(value => String(value) !== uid) || !Array.isArray(data.avatars) ||
+            data.avatars.length > 16 || data.avatars.some(row => !object(row))) {
+          throw new GenshinShowcaseError($t("panel.showcase-client.text_190e0f115a"));
+        }
+        const acquiredAt = now();
+        const expire = typeof data.cacheExpireAt === "number" && Number.isFinite(data.cacheExpireAt)
+          ? data.cacheExpireAt * 1000 - acquiredAt : 60_000;
+        const entry = { raw: { uid, avatars: data.avatars, _customFormat: "miao" }, acquiredAt,
+          until: acquiredAt + Math.min(86_400_000, Math.max(60_000, expire)) };
+        cache.delete(key);
+        if (cache.size >= maxEntries) cache.delete(cache.keys().next().value!);
+        cache.set(key, entry);
+        return entry;
+      }
       if (!raw || Object.hasOwn(raw, "uid") && String(raw.uid) !== uid || !object(raw.playerInfo)) {
         throw new GenshinShowcaseError($t("panel.showcase-client.text_190e0f115a"));
       }
@@ -120,7 +154,7 @@ export function createGenshinShowcaseClient(transport: typeof fetch = fetch, now
     } catch (error) {
       if (signal.aborted) throw error;
       if (error instanceof GenshinShowcaseError) throw error;
-      throw new GenshinShowcaseError($t("panel.showcase-client.text_edf23bcbf9", { "value1": showcaseNames[provider] }));
+      throw new GenshinShowcaseError($t("panel.showcase-client.text_edf23bcbf9", { "value1": genshinShowcaseName(target) }));
     } finally { pending.delete(key); }
   };
 }
@@ -148,8 +182,47 @@ function fightProperties(raw: unknown) {
   });
 }
 
-export function normalizeGenshinShowcase({ uid, provider }: Target, payload: Json, catalog: PanelCatalog,
+export function normalizeGenshinShowcase(target: Target, payload: Json, catalog: PanelCatalog,
   weaponName: ShowcaseWeapon, time: number, details = new Map<number, Json>()): PanelSnapshot | undefined {
+  const { uid, provider } = target;
+  if (provider === "custom" && payload._customFormat === "miao") {
+    const input = payload.avatars;
+    if (!Array.isArray(input) || input.length > 16) throw new GenshinShowcaseError($t("panel.showcase-client.text_4cf77ed006"));
+    const avatars: Record<string, Json> = {};
+    for (const raw of input) {
+      const row = object(raw), id = avatarId(row?.id), meta = id && object(catalog.characters[id]);
+      if (!row || !id || !meta) continue;
+      if (avatars[id] || !whole(row.level, 100)) throw new GenshinShowcaseError($t("panel.showcase-client.text_239c9a9b5f"));
+      const equip = object(row.weapon), equipName = weaponName(avatarId(equip?.id) ?? 0);
+      if (!equip || !equipName) throw new GenshinShowcaseError($t("panel.showcase-client.text_f5f0ebd7da"));
+      const talent: Json = {}, symbols = object(meta.talentId) ?? object(details.get(id)?.talentId);
+      const elements = object(details.get(id)?.talentElem) ?? object(meta.talentElem);
+      let next = 0, element = "";
+      for (const [key, value] of Object.entries(object(row.talent) ?? {})) {
+        const mapped = symbols?.[key];
+        const slot = key === "a" || key === "e" || key === "q" ? key :
+          mapped === "a" || mapped === "e" || mapped === "q" ? mapped : (["a", "e", "q"] as const)[next];
+        next++;
+        if (slot && talent[slot] === undefined) talent[slot] = whole(value, 20);
+        element ||= text(elements?.[key]);
+      }
+      const artifacts: Json = {};
+      for (const [slot, rawPiece] of Object.entries(object(row.artis) ?? {})) {
+        const piece = object(rawPiece), itemId = avatarId(piece?.id), known = itemId && catalog.artifacts.get(itemId);
+        if (!/^[1-5]$/u.test(slot) || !piece) throw new GenshinShowcaseError($t("panel.showcase-client.text_a7d0b45139"));
+        const name = known ? known.name : text(piece.name);
+        if (!name || !known && !catalog.artifactSets.has(name)) throw new GenshinShowcaseError($t("panel.showcase-client.text_a7d0b45139"));
+        artifacts[slot] = { name, set: known ? known.set : catalog.artifactSets.get(name), level: piece.level,
+          star: piece.star, mainId: piece.mainId, attrIds: piece.attrIds };
+      }
+      avatars[id] = { id, name: text(meta.name), level: row.level, promote: row.promote, cons: row.cons,
+        elem: element || row.elem || meta.elem, star: meta.star, fetter: row.fetter, costume: row.costume,
+        talent, enhancedProudSkillList: readTravelerEnhancedProudSkills(id, row.enhancedProudSkillList),
+        weapon: { name: equipName, level: equip.level, promote: equip.promote, affix: equip.affix }, artis: artifacts,
+        _source: "customGs", _time: time, _lotus: { sourceName: target.name } };
+    }
+    return Object.keys(avatars).length ? readPanel(uid, { uid, _profile: time, avatars }, catalog) : undefined;
+  }
   if (!Array.isArray(payload.avatarInfoList) || !payload.avatarInfoList.length) return;
   const avatars: Record<string, Json> = {};
   for (const raw of payload.avatarInfoList as unknown[]) {
@@ -204,7 +277,8 @@ export function normalizeGenshinShowcase({ uid, provider }: Target, payload: Jso
       cons: Array.isArray(row?.talentIdList) ? Math.min(6, row.talentIdList.length) : 0,
       fetter: whole(object(row?.fetterInfo)?.expLevel, 10), costume: outfit,
       talent, enhancedProudSkillList: readTravelerEnhancedProudSkills(id, row?.enhancedProudSkillList),
-      weapon, artis: arts, _source: provider, _time: time, _lotus: { properties: fightProperties(row?.fightPropMap) } };
+      weapon, artis: arts, _source: provider === "custom" ? "customGs" : provider, _time: time,
+      _lotus: { properties: fightProperties(row?.fightPropMap), ...(provider === "custom" && { sourceName: target.name }) } };
   }
   return Object.keys(avatars).length ? readPanel(uid, { uid, _profile: time, avatars }, catalog) : undefined;
 }

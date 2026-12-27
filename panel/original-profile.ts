@@ -1,4 +1,5 @@
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
+import { genshinPanelSourceName } from "./source-name.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { access } from "node:fs/promises";
@@ -11,6 +12,7 @@ import { artifactStatRecord, object, text, whole, type DisplayedTalentLevels, ty
 import { attrPct, basicNum } from "./miao/artifact-tables.ts";
 import { panelTalentLevels, panelTalentThresholds, travelerIds } from "./talent-levels.ts";
 import type { PanelTheme } from "./theme.ts";
+import type { SnapshotComparisonDisplay } from "./snapshot-comparison-card.ts";
 
 const percent = new Set(["hp", "atk", "def", "cpct", "cdmg", "recharge", "heal", "dmg",
   "pyro", "hydro", "electro", "cryo", "anemo", "geo", "dendro", "phy"]);
@@ -119,9 +121,9 @@ function formatArtifacts(avatar: PanelAvatar, { rating, missing }: Awaited<Retur
 }
 
 export async function originalProfileData(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, {
-  damage, change, displayedTalent, sourceLabel, allowMissingTheme = false, snapshotNotice,
+  damage, change, displayedTalent, sourceLabel, allowMissingTheme = false, snapshotNotice, snapshotComparison,
 }: { readonly damage?: DamageSummary; readonly change?: string; readonly displayedTalent?: DisplayedTalentLevels;
-  readonly sourceLabel?: string; readonly allowMissingTheme?: boolean; readonly snapshotNotice?: string } = {}) {
+  readonly sourceLabel?: string; readonly allowMissingTheme?: boolean; readonly snapshotNotice?: string; readonly snapshotComparison?: SnapshotComparisonDisplay } = {}) {
   if (!theme.resourceRoot && !allowMissingTheme) return;
   const number: FormatNumber = (value, digits = 1) => groupPanelNumber(value.toLocaleString("en-US", {
     minimumFractionDigits: digits, maximumFractionDigits: digits,
@@ -161,9 +163,9 @@ export async function originalProfileData(snapshot: PanelSnapshot, avatar: Panel
   const original = gallery?.photo ?? (costumeSplash ? (await theme.pictureAsset?.(...costumeSplash.split("/").map(decodeURIComponent)))?.photo : undefined);
   const gameWeapon = weapon?.weaponType || text(meta?.weapon);
   return {
-    arkProfile: Object.fromEntries(["id", "name", "level", "promote", "cons", "talent", "weapon", "artis"].map(key => [key, avatar[key as keyof typeof avatar]])), arkCharacterId: avatar.id, original, scale: 4, uid: snapshot.uid, elem: avatar.elem, changeProfile: change, snapshotNotice,
+    arkProfile: Object.fromEntries(["id", "name", "level", "promote", "cons", "talent", "weapon", "artis"].map(key => [key, avatar[key as keyof typeof avatar]])), arkCharacterId: avatar.id, original, scale: 4, uid: snapshot.uid, elem: avatar.elem, changeProfile: change, snapshotNotice, snapshotComparison,
     data: { name: avatar.name, abbr: avatar.id === 10000005 || avatar.id === 10000007 ? avatar.name : text(meta?.abbr) || avatar.name, cons: avatar.cons ?? 0,
-      level: avatar.level, talent: { a, e, q }, dataSource: sourceLabel ?? sourceNames[avatar._source] ?? avatar._source,
+      level: avatar.level, talent: { a, e, q }, dataSource: sourceLabel ?? genshinPanelSourceName(avatar, sourceNames[avatar._source] ?? avatar._source),
       updateTime: avatar._time ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short" }).format(avatar._time) : "",
       costumeSplash, gallerySplash, imgs: { a: gameWeapon ? resource("common", "item", `atk-${gameWeapon}.webp`) : "",
         e: talentIcon("e"), q: talentIcon("q"),

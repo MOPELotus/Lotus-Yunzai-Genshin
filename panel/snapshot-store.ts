@@ -1,3 +1,4 @@
+import { normalizePublicServiceName } from "../../../packages/http/public-service-url.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { createRoleJsonArchive, type AcquireRoleArchiveLock } from "@lotus-yunzai/storage";
@@ -55,7 +56,8 @@ export function equipmentSnapshotPanel(panel: PanelSnapshot): PanelSnapshot {
         attrIds: [...piece.attrIds], scoreReady: piece.scoreReady,
         properties: piece.properties?.map(row => ({ key: row.key, value: row.value, base: row.base, plus: row.plus })),
       }])), _source: avatar._source, _time: avatar._time,
-      _talent: avatar._talent, _lotus: avatar._lotus && { properties: avatar._lotus.properties?.map(row =>
+      _talent: avatar._talent, _lotus: avatar._lotus && { sourceName: avatar._source === "customGs" ? normalizePublicServiceName(avatar._lotus.sourceName, "") : undefined,
+        properties: avatar._lotus.properties?.map(row =>
         ({ key: row.key, value: row.value, base: row.base, plus: row.plus })) },
     }]));
   return { uid: panel.uid, _profile: panel._profile, _mys: panel._mys, rosterFace: panel.rosterFace, avatars };
@@ -64,7 +66,8 @@ export function equipmentSnapshotPanel(panel: PanelSnapshot): PanelSnapshot {
 // Ignore collection timestamps: repeated reads of the same equipment do not use an automatic slot.
 export function equipmentSnapshotDigest(panel: PanelSnapshot) {
   return hash(Object.fromEntries(Object.entries(equipmentSnapshotPanel(panel).avatars).map(([id, avatar]) =>
-    [id, { ...avatar, _time: undefined, _talent: undefined, _source: undefined }])));
+    [id, { ...avatar, _time: undefined, _talent: undefined, _source: undefined,
+      _lotus: avatar._lotus && { properties: avatar._lotus.properties } }])));
 }
 
 function decode(value: unknown, uid: string, catalog: PanelCatalog): EquipmentSnapshot[] {

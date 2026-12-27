@@ -2,13 +2,14 @@ import { createTranslator as createTextTranslator } from "../../../packages/i18n
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { Canvas } from "skia-canvas";
-import { renderGenshinCard } from "../card-render.ts";
+import { renderGenshinCard, renderGenshinCardForChat } from "../card-render.ts";
 import type { ArtifactListEntry } from "./artifact-list.ts";
 import { artifactRatingRules, scorePanelArtifacts } from "./artifact-score.ts";
 import { attrPct, basicNum } from "./miao/artifact-tables.ts";
 import { artifactProperties, propertyLabels, type PanelArtifact, type PanelAvatar, type PanelSnapshot } from "./model.ts";
 import { artifactIcon, contain, fill, gradeColor, headShade, panel, profileFonts, round, shadow, typeset } from "./original-profile-skia.ts";
 import { panelPortrait, type PanelTheme, type Picture } from "./theme.ts";
+import { drawSnapshotComparison, snapshotComparisonHeight, type SnapshotComparisonDisplay } from "./snapshot-comparison-card.ts";
 
 type Context = Parameters<Parameters<typeof renderGenshinCard>[2]>[0];
 type Mode = Parameters<typeof renderGenshinCard>[3];
@@ -250,7 +251,7 @@ function drawSection(ctx: Context, writer: Writer, texture: Picture | undefined,
   });
 }
 
-export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, mode: Mode = "auto", notice?: string) {
+export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, mode: Mode = "auto", notice?: string, snapshotComparison?: SnapshotComparisonDisplay, chat?: Parameters<typeof renderGenshinCardForChat>[4]) {
   const element = themeElements.has(avatar.elem) ? avatar.elem : "hydro";
   const [faces, backdrop, texture, splash, { rating, missing }, pictures] = await Promise.all([
     profileFonts(theme.resourceRoot), theme.picture("common", "bg", `bg-${element}.webp`),
@@ -282,9 +283,10 @@ export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelA
     return { section, notes, height };
   });
   const sectionsTop = Math.max(310, cardsTop + first + second + 20);
-  const height = sectionsTop + layouts.reduce((sum, section) => sum + section.height + 5, 0) + 37;
+  const comparisonTop = sectionsTop + layouts.reduce((sum, section) => sum + section.height + 5, 0);
+  const height = comparisonTop + snapshotComparisonHeight(snapshotComparison) + 37;
 
-  return renderGenshinCard(width, height, ctx => {
+  const draw: Parameters<typeof renderGenshinCard>[2] = ctx => {
     background(ctx, backdrop, width, height);
     contain(ctx, splash, [-599.5, 0, 1540, 550]);
     const writer = typeset(ctx, faces);
@@ -333,8 +335,11 @@ export async function renderArtifactCard(snapshot: PanelSnapshot, avatar: PanelA
       drawSection(ctx, writer, texture, section, notes, y, sectionHeight);
       y += sectionHeight + 5;
     }
+    if (snapshotComparison) drawSnapshotComparison(ctx, writer, snapshotComparison, 10, comparisonTop + 5, width - 20);
     copyright(ctx, writer, width, height);
-  }, mode, { displayWidth: width * displayScale });
+  };
+  return chat ? renderGenshinCardForChat(width, height, draw, mode, { displayWidth: width * displayScale, ...chat })
+    : renderGenshinCard(width, height, draw, mode, { displayWidth: width * displayScale });
 }
 
 export async function renderArtifactList(snapshot: PanelSnapshot, entries: readonly ArtifactListEntry[], theme: PanelTheme,

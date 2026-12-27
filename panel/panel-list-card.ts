@@ -1,4 +1,5 @@
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
+import { genshinPanelSourceName } from "./source-name.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { nativeImageRasterScale } from "@lotus-yunzai/skia";
@@ -147,8 +148,8 @@ export async function renderPanelList(snapshot: PanelSnapshot, avatars: readonly
   const height = footerTop + 72;
   const suffix = profileId === 1 ? "" : String(profileId);
   const alias = (avatar: PanelAvatar) => text(object(theme.characters[avatar.id])?.abbr) || avatar.name;
-  const currentSource = Object.values(snapshot.avatars).find(avatar => avatar._time === snapshot._profile)?._source ??
-    avatars[0]?._source ?? "local";
+  const currentAvatar = Object.values(snapshot.avatars).find(avatar => avatar._time === snapshot._profile) ?? avatars[0];
+  const currentSource = currentAvatar?._source ?? "local";
   const validDate = snapshot._profile !== undefined && Number.isFinite(new Date(snapshot._profile).getTime());
   const time = validDate ? lastUpdate.format(snapshot._profile).slice(5) : "";
 
@@ -198,7 +199,9 @@ export async function renderPanelList(snapshot: PanelSnapshot, avatars: readonly
         dot(ctx, 29, footerTop + 18, "#90e800");
         write($t("panel.panel-list-card.text_8e5a316cfa"), 36, footerTop + 23, 12);
       } else if (time) write($t("panel.panel-list-card.text_ef28088933", { "time": time }), 25, footerTop + 23, 12);
-      write($t("panel.panel-list-card.text_b3a446eb4a") + (services[currentSource] ?? $t("panel.panel-list-card.text_bf4ad76184")), 620, footerTop + 23, 12, { align: "right" });
+      write($t("panel.panel-list-card.text_b3a446eb4a") + (currentAvatar ? genshinPanelSourceName(currentAvatar,
+        services[currentSource] ?? $t("panel.panel-list-card.text_bf4ad76184")) : $t("panel.panel-list-card.text_bf4ad76184")),
+      620, footerTop + 23, 12, { align: "right", maxWidth: 450 });
     });
     ctx.save();
     shadow(ctx, "#000", 1, 1);

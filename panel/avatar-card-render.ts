@@ -7,6 +7,7 @@ import { object, talentKeys, text, whole, type PanelAvatar } from "./model.ts";
 import { contain, profileFonts, typeset } from "./original-profile-skia.ts";
 import { panelTalentLevels, panelTalentThresholds, travelerIds } from "./talent-levels.ts";
 import { panelPortraitAsset, panelWeaponPicture, type PanelPhoto, type PanelTheme, type Picture } from "./theme.ts";
+import { genshinPanelSourceName } from "./source-name.ts";
 
 const sources: Readonly<Record<string, string>> = { miao: $t("panel.avatar-card-render.text_b5c479b1b0"), enka: "Enka.Network", mgg: "MiniGG API", mys: $t("panel.avatar-card-render.text_6ca05b2485"),
   mysPanel: $t("panel.avatar-card-render.text_6ca05b2485"), hutao: "Hutao-Enka", homo: "Mihomo" };
@@ -115,7 +116,8 @@ export async function renderAvatarCard(name: string, id: number, uid: string, av
     ctx.fillRect(0, height - 24, width, 24);
     if (avatar?.level) {
       const updated = avatar._time ? timestamp.format(avatar._time) : "";
-      write($t("panel.avatar-card-render.text_42b93498cd", { "value1": sources[avatar._source] ?? $t("panel.avatar-card-render.text_b03d2fbde9"), "updated": updated }), 10, height - 8, 13);
+      write($t("panel.avatar-card-render.text_42b93498cd", { "value1": genshinPanelSourceName(avatar, sources[avatar._source] ?? $t("panel.avatar-card-render.text_b03d2fbde9")), "updated": updated }),
+        10, height - 8, 13, { maxWidth: Math.max(60, width / 2 - 105) });
     }
     write($t("panel.avatar-card-render.text_3867834e77"), width - 10, height - 8, 13, { align: "right", color: "#fff" });
   }, mode, { inlineImageByteLimit, signal });

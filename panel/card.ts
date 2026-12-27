@@ -1,4 +1,5 @@
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
+import { genshinPanelSourceName } from "./source-name.ts";
 import messageCatalog from "../i18n/zh-CN.json";
 const $t = createTextTranslator("genshin", messageCatalog.messages);
 import { brandTextColor } from "@lotus-yunzai/skia/brand-color";
@@ -7,6 +8,8 @@ import { layoutTrialDamageTitles, trialDamageTitleLineHeight } from "../../../li
 import { Canvas } from "skia-canvas";
 import { renderGenshinCard, renderGenshinCardForChat } from "../card-render.ts";
 import { renderArtifactCard } from "./artifact-card.ts";
+import { drawSnapshotComparison, snapshotComparisonHeight, type SnapshotComparisonDisplay } from "./snapshot-comparison-card.ts";
+import { profileFonts, typeset } from "./original-profile-skia.ts";
 import { damageTrialLabel, type DamageRow, type DamageSummary } from "./damage.ts";
 import type { DailyMaterialGroup } from "./daily-materials.ts";
 import type { PanelStatisticRow } from "./statistics.ts";
@@ -300,10 +303,11 @@ export async function panelDetailIcons(avatar: PanelAvatar, theme: PanelTheme, e
 }
 
 export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAvatar, theme: PanelTheme, {
-  pane = "profile", mode = "auto", damage, profileId = 1, change, snapshotNotice,
+  pane = "profile", mode = "auto", damage, profileId = 1, change, snapshotNotice, snapshotComparison, inlineImageByteLimit, signal,
 }: { readonly pane?: "profile" | "artifacts" | "weapon"; readonly mode?: RenderMode;
-  readonly damage?: DamageSummary; readonly profileId?: number; readonly change?: EquipmentNotice; readonly snapshotNotice?: string } = {}) {
-  if (pane === "artifacts") return renderArtifactCard(snapshot, avatar, theme, mode, snapshotNotice);
+  readonly damage?: DamageSummary; readonly profileId?: number; readonly change?: EquipmentNotice; readonly snapshotNotice?: string; readonly snapshotComparison?: SnapshotComparisonDisplay; readonly inlineImageByteLimit?: number; readonly signal?: AbortSignal } = {}) {
+  if (pane === "artifacts") return renderArtifactCard(snapshot, avatar, theme, mode, snapshotNotice, snapshotComparison,
+    inlineImageByteLimit === undefined && !signal ? undefined : { inlineImageByteLimit, signal });
   const traveler = travelerIds.has(avatar.id);
   const element = Object.hasOwn(elements, avatar.elem) ? avatar.elem : traveler ? "anemo" : "hydro";
   const equipment = Object.entries(avatar.artis).sort(([left], [right]) => Number(left) - Number(right));
@@ -332,12 +336,14 @@ export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAv
   const gearHeight = (showWeapon && avatar.weapon ? 104 : 0) + (showRelics ? 32 + relicRows * 133 : 0);
   const changeHeight = snapshotNotice ? 40 : change ? change.reason ? 68 : 49 : 0;
   const summaryY = 523 + changeHeight + gearHeight;
-  const height = summaryY + (summary ? summaryHeaderHeight + summaryTitles.height + summaryFooterHeight + 9 : 0) + 35;
+  const comparisonTop = summaryY + (summary ? summaryHeaderHeight + summaryTitles.height + summaryFooterHeight + 9 : 0);
+  const comparisonFaces = snapshotComparison ? await profileFonts(theme.resourceRoot) : undefined;
+  const height = comparisonTop + snapshotComparisonHeight(snapshotComparison) + 35;
   const raw = new Map(avatar._lotus?.properties?.map(property => [property.key, property]));
   const stats = tableKeys.map(key => key === "dmg"
     ? raw.get(element) ?? raw.get("phy")
     : raw.get(key));
-  return renderGenshinCard(width, height, ctx => {
+  const draw: Parameters<typeof renderGenshinCard>[2] = ctx => {
     panelFonts.set(ctx, { body: miaoTemplateFont(false, theme.resourceRoot), title: miaoTemplateFont(true, theme.resourceRoot) });
     frame(ctx, backdrop, element, width, height);
     block(ctx, "#25273555", 8, 118, 584, 382);
@@ -386,7 +392,7 @@ export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAv
       else label(ctx, String(index + 1), x + 22, 471, 13, "#fff", 25, "center");
       ctx.restore();
     });
-    label(ctx, $t("panel.card.text_fa7ec322f7", { "value1": sourceLabels[avatar._source] ?? $t("panel.card.text_bf4ad76184"), "value2": avatar._time && Number.isFinite(new Date(avatar._time).getTime()) ? ` · ${time.format(avatar._time)}` : "" }), 580, 505, 11, "#eee", 425, "right");
+    label(ctx, $t("panel.card.text_fa7ec322f7", { "value1": genshinPanelSourceName(avatar, sourceLabels[avatar._source] ?? $t("panel.card.text_bf4ad76184")), "value2": avatar._time && Number.isFinite(new Date(avatar._time).getTime()) ? ` · ${time.format(avatar._time)}` : "" }), 580, 505, 11, "#eee", 425, "right");
 
     if (snapshotNotice) {
       block(ctx, "#16171de8", 12, 516, width - 24, 35);
@@ -421,8 +427,11 @@ export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAv
       const name = text(meta?.abbr) || avatar.name;
       drawDamageSummary(ctx, summary, summaryTexture, summaryY, change ? undefined : `#${name}伤害${profileSuffix}`, profileSuffix, summaryTitles);
     }
+    if (snapshotComparison && comparisonFaces) drawSnapshotComparison(ctx, typeset(ctx, comparisonFaces), snapshotComparison, 10, comparisonTop + 5, width - 20);
     footer(ctx, width, height);
-  }, mode);
+  };
+  return inlineImageByteLimit === undefined && !signal ? renderGenshinCard(width, height, draw, mode)
+    : renderGenshinCardForChat(width, height, draw, mode, { inlineImageByteLimit, signal });
 }
 
 export { renderDamageCard } from "./damage-detail-card.ts";
