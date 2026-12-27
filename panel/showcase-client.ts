@@ -80,6 +80,11 @@ type Target = ReturnType<typeof genshinShowcaseTarget>;
 export function genshinShowcaseName(target: Target) {
   return target.provider === "custom" ? target.name : showcaseNames[target.provider];
 }
+export function genshinShowcaseAvatarCount(payload: unknown): number {
+  const raw = object(payload);
+  const avatars = raw?._customFormat === "miao" ? raw.avatars : raw?.avatarInfoList;
+  return Array.isArray(avatars) ? avatars.length : 0;
+}
 type Entry = { readonly raw: Json; readonly acquiredAt: number; readonly until: number };
 export function createGenshinShowcaseClient(transport: typeof fetch = fetch, now = Date.now) {
   const request = withReadRetries(transport);

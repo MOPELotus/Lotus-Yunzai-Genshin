@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readGenshinShowcaseServer, readGenshinShowcaseSettings } from "./showcase-config.ts";
-import { createGenshinShowcaseClient, genshinShowcaseName, genshinShowcaseTarget, normalizeGenshinShowcase } from "./showcase-client.ts";
+import { createGenshinShowcaseClient, genshinShowcaseAvatarCount, genshinShowcaseName, genshinShowcaseTarget, normalizeGenshinShowcase } from "./showcase-client.ts";
 import { readPanel, type PanelCatalog } from "./model.ts";
 import { equipmentSnapshotDigest, equipmentSnapshotPanel } from "./snapshot-store.ts";
 import { genshinPanelSourceName } from "./source-name.ts";
@@ -19,6 +19,8 @@ const catalog: PanelCatalog = { characters: { [id]: { name: "芙宁娜", elem: "
 const signal = new AbortController().signal;
 const selection = { selector: "552", url: "https://profiles.example/api/{uid}?lang=cn", name: "My Public Provider" };
 const target = genshinShowcaseTarget(role, selection);
+const fixtureFetch = (handler: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>): typeof fetch =>
+  Object.assign(handler, { preconnect: fetch.preconnect });
 
 test("custom selector remains region-specific and malformed or missing addresses never use an automatic provider", () => {
   expect(target.provider).toBe("custom");
@@ -32,15 +34,16 @@ test("custom selector remains region-specific and malformed or missing addresses
 
 test("custom endpoint receives public UID only and cache and cooldown do not cross service addresses", async () => {
   const calls: string[] = [];
-  const client = createGenshinShowcaseClient((async (input, init) => {
+  const client = createGenshinShowcaseClient(fixtureFetch(async (input, init) => {
     const endpoint = new URL(String(input)); calls.push(endpoint.href);
     expect(init).toMatchObject({ method: "GET", credentials: "omit", redirect: "error" });
     const headers = new Headers(init?.headers);
     expect(headers.has("Cookie")).toBe(false); expect(headers.has("Authorization")).toBe(false);
     expect(init?.body).toBeUndefined();
     return Response.json({ uid, ttl: 120, playerInfo: {}, avatarInfoList: [actor] });
-  }) as typeof fetch, () => 1000);
+  }), () => 1000);
   const first = await client(target, signal);
+  expect(genshinShowcaseAvatarCount(first.raw)).toBe(1);
   expect(calls).toEqual([`https://profiles.example/api/${uid}?lang=cn`]);
   expect(await client(target, signal)).toBe(first);
   const secondTarget = genshinShowcaseTarget(role, { ...selection, url: "https://other.example/{uid}" });
@@ -56,9 +59,9 @@ test("custom endpoint receives public UID only and cache and cooldown do not cro
   expect(equipmentSnapshotDigest(panel)).toBe(equipmentSnapshotDigest({ ...panel, avatars: {
     [id]: { ...avatar, _lotus: { ...avatar._lotus, sourceName: "Renamed Provider" } },
   } }));
-  const limited = createGenshinShowcaseClient((async input => new URL(String(input)).hostname === "profiles.example"
+  const limited = createGenshinShowcaseClient(fixtureFetch(async input => new URL(String(input)).hostname === "profiles.example"
     ? new Response(null, { status: 429, headers: { "retry-after": "30" } })
-    : Response.json({ uid, playerInfo: {}, avatarInfoList: [actor] })) as typeof fetch, () => 1000);
+    : Response.json({ uid, playerInfo: {}, avatarInfoList: [actor] })), () => 1000);
   await expect(limited(target, signal)).rejects.toThrow("请求过于频繁");
   await expect(limited(genshinShowcaseTarget({ ...role, uid: "100123457" }, selection), signal)).rejects.toThrow("请求过于频繁");
   await expect(limited(secondTarget, signal)).resolves.toHaveProperty("raw");
@@ -67,8 +70,11 @@ test("custom endpoint receives public UID only and cache and cooldown do not cro
 test("custom Miao v2 response is normalized with local metadata and rejects mismatched identity or failure envelopes", async () => {
   const data = { uid, avatars: [{ id, level: 90, promote: 6, cons: 2, talent: { 10891: 8, 10892: 9, 10895: 10 },
     weapon: { id: 11513, level: 90, promote: 6, affix: 1 }, artis: {} }] };
-  const client = (reply: unknown) => createGenshinShowcaseClient((async () => Response.json(reply)) as typeof fetch, () => 1000);
+  const client = (reply: unknown) => createGenshinShowcaseClient(fixtureFetch(async () => Response.json(reply)), () => 1000);
   const response = await client({ status: 0, version: 2, data })(target, signal);
+  expect(genshinShowcaseAvatarCount(response.raw)).toBe(1);
+  expect(genshinShowcaseAvatarCount({ uid, avatarInfoList: [] })).toBe(0);
+  expect(genshinShowcaseAvatarCount(null)).toBe(0);
   const panel = normalizeGenshinShowcase(target, response.raw, catalog, value => value === 11513 ? "静水流涌之辉" : undefined, 1000)!;
   expect(panel.avatars[id]).toMatchObject({ level: 90, cons: 2, talent: { a: 8, e: 9, q: 10 }, _source: "customGs" });
   for (const reply of [{ status: 0, version: 2, data: { ...data, uid: "100123457" } }, { status: 0, version: 2, data: { avatars: data.avatars } },
