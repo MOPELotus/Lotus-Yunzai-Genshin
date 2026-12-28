@@ -12,6 +12,7 @@ import { Config } from "../config.ts";
     'zongshi': '昔日宗室之仪',
     'tianmei': '天之美赐',
     'luhuo': '炉火融炼之心',
+    'yaotian': '遥天奉翠华引'
   };
 
   // 圣遗物别名
@@ -30,6 +31,7 @@ import { Config } from "../config.ts";
     '天美': 'tianmei',
     '美赐': 'tianmei',
     '炉火': 'luhuo',
+    '遥天': 'yaotian'
   };
 
   const artifactNameToKey = Object.fromEntries(

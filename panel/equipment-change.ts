@@ -6,6 +6,7 @@ import { characterLevelBreakpoints, object, selectAvatar, talentKeys, text, whol
 import { panelTalentLevels } from "./talent-levels.ts";
 import type { PanelTheme } from "./theme.ts";
 import { characterAliasKey, readGameCharacterAliases } from "../../../lib/game-character-aliases.ts";
+import { nativeWeaponAliases, readNativeWeapon, readNativeWeaponCatalog } from "./lolomi/native.ts";
 
 const transient = new Set(["change", "customize", "share"]);
 const weaponTypes = new Set(["sword", "claymore", "polearm", "bow", "catalyst"]);
@@ -21,12 +22,18 @@ type TemporaryChange = { readonly avatar: PanelAvatar; readonly equipped: string
 
 export async function resolvePanelWeapon(name: string, type: string, theme: PanelTheme) {
   if (!weaponTypes.has(type)) return;
-  const rows = await theme.metadata?.("meta-gs", "weapon", type, "data.json");
-  const entries = Object.values(rows ?? {}).map(object).filter(row => text(row?.name));
+  const rows = [...Object.values(await theme.metadata?.("meta-gs", "weapon", type, "data.json") ?? {}),
+    ...Object.values(await readNativeWeaponCatalog(type) ?? {})];
+  const known = new Map<string, Json>();
+  for (const raw of rows) {
+    const row = object(raw), canonical = text(row?.name);
+    if (row && canonical && !known.has(nameKey(canonical))) known.set(nameKey(canonical), row);
+  }
+  const entries = [...known.values()];
   const key = nameKey(name);
   let match = entries.find(row => nameKey(text(row?.name)) === key);
   if (!match) {
-    const list = await theme.weaponNames?.() ?? [];
+    const list = [...await theme.weaponNames?.() ?? [], nativeWeaponAliases];
     const findAliases = (key: string) => entries.filter(row => {
       const canonical = text(row?.name);
       return [text(row?.abbr), ...list.flatMap(map => (map[canonical] ?? "").split(","))]
@@ -55,7 +62,8 @@ async function namedWeapon(avatar: PanelAvatar, type: string, input: Extract<Equ
   const selected = name && await resolvePanelWeapon(name, type, theme);
   if (!selected) return;
   const { canonical, star, entries } = selected;
-  const detail = await theme.metadata?.("meta-gs", "weapon", type, canonical, "data.json");
+  const themed = await theme.metadata?.("meta-gs", "weapon", type, canonical, "data.json");
+  const detail = themed?.name === canonical ? themed : await readNativeWeapon(type, canonical);
   if (detail?.name !== canonical || whole(detail.star, 5) !== star) return;
   const refinements = object(object(detail.affixData)?.datas);
   if (!refinements) return;

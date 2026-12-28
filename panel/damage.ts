@@ -594,7 +594,8 @@ function prepareCalculationContext(avatar: PanelAvatar, theme: PanelTheme, input
     projected.staticAttr = { ...projected.staticAttr, dmg: staticDamage };
     return [element, projected] as const;
   }));
-  const base = { characterName: avatar.name, level: avatar.level, cons, talent, trees: {}, weapon };
+  const base = { characterName: avatar.name, level: avatar.level, cons, talent, trees: {}, weapon,
+    region: text(tables.detail.region), allegiance: text(tables.detail.allegiance) };
   const defaults = typeof rule.defParams === "function" ? rule.defParams(base) : rule.defParams;
   const defaultIdx = typeof rule.defDmgIdx === "function" ? rule.defDmgIdx(base) : rule.defDmgIdx;
   const defaultKey = typeof rule.defDmgKey === "function" ? rule.defDmgKey(base) : rule.defDmgKey;

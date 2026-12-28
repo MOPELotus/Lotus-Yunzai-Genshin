@@ -1,4 +1,5 @@
 // @ts-nocheck — Fixed upstream formula source. The module adapter validates inputs and outputs.
+import { isLiyueWeaponHolder } from '../../../weapon-region.ts'
 export default function (step, staticStep) {
   return {
     白缨枪: {
@@ -209,7 +210,7 @@ export default function (step, staticStep) {
       }
     },
     血染荒城: {
-      title: '施放元素爆发后月感电反应伤害提高[lunarCharged]%,触发月感电反应后暴击伤害提高[cdmg]%',
+      title: '施放元素爆发后月感电反应伤害提高[lunarCharged]%，触发月感电反应后暴击伤害提高[cdmg]%',
       data: {
         lunarCharged: ({ refine }) => step(36)[refine],
         cdmg: ({ element, refine }) => ['水', '雷', '风'].includes(element) ? step(28)[refine] : 0
@@ -249,6 +250,25 @@ export default function (step, staticStep) {
         atkPct: step(20),
         dmg: step(20, 7)
       }
-    }
+    },
+    吹葭: {
+      title: '依永攻击力提升[atkPct]%，和声元素伤害加成[dmg]%',
+      refine: {
+        atkPct: step(20),
+        dmg: step(20, 7)
+      }
+    },
+    金滕之镗: [{
+      title: '生命值上限提升[hpPct]%',
+      refine: {
+        hpPct: step(16)
+      }
+    }, {
+      title: '基于生命上限每1000点提升造成的伤害[dmg]%',
+      sort: 9,
+      data: {
+        dmg: (ds) => Math.min(ds.calc(ds.attr.hp) / 1000 * step(0.7, 0.2)[ds.refine], step(28, 8)[ds.refine]) * (isLiyueWeaponHolder(ds) ? 1.5 : 1)
+      }
+    }]
   }
 }

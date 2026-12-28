@@ -20,3 +20,5 @@ Synced from luleill/lolomi-calc (equivalent to Gitee upstream commit e3e7bcf73d0
 
 
 本轮已验证适配的上游来源及许可记录如下：1）yoimiya-kokomi/miao-plugin，固定 SHA 为 1b4ec2a9a18ebcbfd0a5ad6438fc0ebcb88ecf3c，保留 MIT 许可，同步内容包括新增安娜丝塔夏计算、调整桑多涅/米提亚/薇斯纳星烁伤害分类、stellar 技能独立暴击与武器银昼/秘星典谕加成、肇史之遗评分，主仓同步内置对应数据并更新资源 manifest；2）luleill/lolomi-calc，固定 SHA 为 5e9c5e97d7e6a67a999b995f8d588391cd90f75a，保留 Mulan/MIT 许可，同步内容包括新增萍末/青枰规则、共用队伍函数、数值资料以及仅保留角色装备字段的五份公开虚拟预设，并在 Bun/TS 适配中保持已有成对倍率兼容。
+
+原维护源 https://github.com/luleill/lolomi-calc（镜像 https://gitee.com/land-route_lu/lolomi-calc），固定提交 af5f560edb543de37668693728ebf09a1fd6ed35。本次基于既有 Bun/TS 计算架构局部适配萍末/青枰V3、队伍增益、炎烈狮牙/吹葭/金滕之镗及五预设，保留 Miao 并集、历史专有实现与原 Mulan/MIT 软件许可，并独立修复共享武器同效果仅取最高值、金滕璃月加成资格及萍末二命队伍门控。资源方面仅按实际消费者局部采用：炎烈狮牙原有图片与上游一致予以保留；吹葭 icon 复用既有萍末专武同 blob 图片按新标准路径补齐，金滕之镗 icon 按固定来源补充；两把武器同步补充展示 data、武器索引与 alias 以接通完整面板与武器名单，同时保留旧目录及其他 Miao 条目。当前仅 icon 存在实际图片消费，不引入无人消费的 awaken/gacha，未消费的 desc 与宿主 patch 亦不采用（非上游全量采用）。原游戏文案及图像版权归原权利方所有，不由软件许可证推定。

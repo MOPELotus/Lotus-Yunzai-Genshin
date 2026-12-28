@@ -34,6 +34,12 @@ async function data(...parts: string[]) {
   if (await file.exists()) return object(await file.json());
 }
 export const readNativeRule = (name: string) => Object.hasOwn(nativeRules, name) ? nativeRules[name]?.() : undefined;
+export const nativeWeaponAliases: Readonly<Record<string, string>> = {
+  吹葭: "吹葭,萍末专武",
+  金滕之镗: "金滕之镗,钟离新专武,金滕",
+};
+export const readNativeWeaponCatalog = (type: string) => data("weapon", type, "data.json");
+export const readNativeWeapon = (type: string, name: string) => data("weapon", type, name, "data.json");
 
 export async function readNativeTables(name: string, avatar: PanelAvatar) {
   const detail = await data("character", ...name.split("/"), "data.json");

@@ -1,5 +1,6 @@
 // @ts-nocheck — Fixed upstream formula source. The module adapter validates inputs and outputs.
 import { tianmeiBuffData } from '../../rules/util.ts'
+import { isQixuanCharacter } from '../../rules/teambuffs.ts'
 
 const attr = function (key, val, elem = '', unit = '%') {
   const keyMap = {
@@ -25,9 +26,6 @@ const attr = function (key, val, elem = '', unit = '%') {
   }
   return ret
 }
-
-// 启玄名单
-const QIXUAN_NAMES = ['胡桃', '魈', '甘雨', '刻晴', '烟绯', '重云', '夜兰', '申鹤', '闲云', '钟离', '萍末']
 
 const buffs = {
 
@@ -694,7 +692,7 @@ const buffs = {
       data: {
         eDmg: 25,
         qDmg: 25,
-        dmg: ({ characterName }) => QIXUAN_NAMES.includes(characterName) ? 30 : 0
+        dmg: ({ characterName }) => isQixuanCharacter(characterName) ? 30 : 0
       }
     }
   }
