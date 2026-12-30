@@ -8,7 +8,7 @@ import { object, text, whole, type Json } from "./model.ts";
 const areaNames = ["", $t("panel.personal-exploration-model.text_6b557bf926"), $t("panel.personal-exploration-model.text_8c78af3e64"), $t("panel.personal-exploration-model.text_c3bb797acf"), $t("panel.personal-exploration-model.text_0b93dbd19e"), $t("panel.personal-exploration-model.text_d900657a10"), $t("panel.personal-exploration-model.text_a1bd8fdfe6"), $t("panel.personal-exploration-model.text_667ceed3b1"), $t("panel.personal-exploration-model.text_68335fcf17"), $t("panel.personal-exploration-model.text_e8ac469478"), $t("panel.personal-exploration-model.text_39e68359aa"),
   $t("panel.personal-exploration-model.text_4134073dbf"), $t("panel.personal-exploration-model.text_7fc65b2835"), $t("panel.personal-exploration-model.text_ceb9b55aa8"), $t("panel.personal-exploration-model.text_f6767366e1"), $t("panel.personal-exploration-model.text_979954d006"), $t("panel.personal-exploration-model.text_0698ac5f5e"), $t("panel.personal-exploration-model.text_3e929dfa54"), $t("panel.personal-exploration-model.text_c6b49c1145"), $t("panel.personal-exploration-model.text_20a29b2435"), $t("panel.personal-exploration-model.text_488a37f68b")];
 const reputationAreas = new Set([1, 2, 4, 8, 9]);
-const offeringAreas = new Set([3, 4, 6, 8, 9, 10, 15, 19]);
+const offeringAreas = new Set([3, 4, 6, 8, 9, 10, 15, 19, 20]);
 const nestedAreas: Readonly<Partial<Record<number, readonly number[]>>> = { 6: [7], 10: [13, 12, 11] };
 const hiddenAreas = new Set([7, 11, 12, 13]);
 const abyssDifficulty = ["I", "II", "III", "IV", "V", "VI"];
