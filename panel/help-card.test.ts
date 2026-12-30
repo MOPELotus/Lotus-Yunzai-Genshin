@@ -29,6 +29,9 @@ test("missing original help art can still explain the current panel operations",
   expect(help).toContain("#心海圣遗物排行");
   expect(help).toContain("#胡桃换精1灭辰换神里绫华杯+头");
   expect(help).not.toContain("喵喵设置");
+  for (const example of ["#展板更新面板 100000000", "#100000000胡桃面板", "#查询公开UID 100000000",
+    "无需绑定账号或扫码", "仅返回公开角色数量", "仅支持原神", "不适用星铁/绝区零",
+    "https://www.lotusshared.cn/yunzai/"]) expect(help).toContain(example);
 });
 
 test("stops an aborted help request before reading theme files", async () => {

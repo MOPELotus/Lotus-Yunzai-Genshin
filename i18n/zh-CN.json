@@ -3151,7 +3151,17 @@
     "panel.showcase-config.customNameLabel": "原神自定义服务名称",
     "panel.showcase-config.customUrlLabel": "原神自定义面板地址",
     "panel.showcase-config.customNameHint": "面板卡片显示名称，留空则使用默认名称；卡片仅展示名称，不展示 URL",
-    "panel.showcase-config.customUrlHint": "公开展柜 HTTP(S) 地址，支持 {uid} 占位符、路径前缀或末尾 = 参数；禁止包含用户名、密码或 # 片段，仅发送公开 UID，不附带账号凭据"
+    "panel.showcase-config.customUrlHint": "公开展柜 HTTP(S) 地址，支持 {uid} 占位符、路径前缀或末尾 = 参数；禁止包含用户名、密码或 # 片段，仅发送公开 UID，不附带账号凭据",
+    "panel.help-card.public_title": "原神公开UID展板（匿名出图）",
+    "panel.help-card.public_update": "#展板更新面板 100000000 拉取公开展柜",
+    "panel.help-card.public_character": "#100000000胡桃面板 查看公开展示胡桃",
+    "panel.help-card.public_replace": "示例数字与角色名请替换为实际UID与角色",
+    "panel.help-card.public_scope": "仅读取游戏内公开展示且开启详情的角色",
+    "panel.help-card.public_no_login": "无需绑定账号或扫码登录即可查询",
+    "panel.help-card.public_count": "#查询公开UID 100000000",
+    "panel.help-card.public_count_only": "该指令仅返回公开角色数量，不生成面板图",
+    "panel.help-card.public_genshin_only": "以上匿名UID出图语法仅支持原神，不适用星铁/绝区零",
+    "panel.help-card.guide": "https://www.lotusshared.cn/yunzai/"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {
