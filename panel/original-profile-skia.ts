@@ -239,7 +239,7 @@ const talentOrder = ["a", "e", "q"] as const;
 
 export async function readOriginalProfileHero(theme: PanelTheme, { elem, data }: Model) {
   const [faces, backdrop, circle, portrait, sprite, crown, talents, constellations] = await Promise.all([
-    profileFonts(theme.resourceRoot), theme.picture("common", "bg", `bg-${elem}.webp`),
+    profileFonts(theme.resourceRoot), theme.picture("common", "bg", "long", `bg-${elem}.webp`).then(image => image ?? theme.picture("common", "bg", `bg-${elem}.webp`)),
     theme.picture("common", "bg", `talent-${elem}.webp`), data.gallerySplash ?? profileArtwork(theme, data.costumeSplash),
     theme.picture("character", "imgs", "icon.png"), theme.picture("character", "imgs", "crown.png"),
     Promise.all(talentOrder.map(key => profileArtwork(theme, data.imgs[key]))),

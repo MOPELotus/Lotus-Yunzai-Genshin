@@ -321,7 +321,7 @@ export async function renderPanelDetail(snapshot: PanelSnapshot, avatar: PanelAv
   const summaryTitles = layoutTrialDamageTitles(summary?.rows ?? [], summaryRowHeight, summary?.trialTitleMode,
     summaryMeasure && (line => summaryMeasure.measureText(line).width <= (detailWidth - 20) * .4 - 21));
   const [backdrop, splash, badge, crown, icons, [talents, constellations], equip, relicArt, summaryTexture] = await Promise.all([
-    theme.picture("common", "bg", `bg-${element}.webp`),
+    theme.picture("common", "bg", "long", `bg-${element}.webp`).then(image => image ?? theme.picture("common", "bg", `bg-${element}.webp`)),
     panelPortrait(theme, avatar),
     theme.picture("common", "bg", `talent-${element}.webp`),
     theme.picture("character", "imgs", "crown.png"), theme.picture("character", "imgs", "icon.png"),
