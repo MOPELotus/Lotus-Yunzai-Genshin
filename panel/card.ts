@@ -1,4 +1,3 @@
-import { drawPanelBackground } from "../../../packages/skia/panel-background.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
 import { genshinPanelSourceName } from "./source-name.ts";
 import messageCatalog from "../i18n/zh-CN.json";
@@ -81,7 +80,7 @@ function frame(ctx: Context, image: Picture | undefined, element: string, width:
   backdrop.addColorStop(1, "#171819");
   ctx.fillStyle = backdrop;
   ctx.fillRect(0, 0, width, height);
-  drawPanelBackground(ctx, image, width, height);
+  art(ctx, image, "cover", 0, 0, width, height);
   ctx.restore();
 }
 

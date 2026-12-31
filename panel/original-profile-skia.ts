@@ -1,4 +1,3 @@
-import { drawPanelBackground } from "../../../packages/skia/panel-background.ts";
 import { readPublicArkPanelStats, readLocalArkPanelPosition, drawArkPanelStats, arkPanelHeight, type ArkPanelStats } from "../../../packages/skia/ark-panel.ts";
 import { builtinFontFallback, prepareBuiltinFonts } from "../../../packages/skia/builtin-fonts.ts";
 import { createTranslator as createTextTranslator } from "../../../packages/i18n/index.ts";
@@ -251,7 +250,10 @@ export async function readOriginalProfileHero(theme: PanelTheme, { elem, data }:
 
 export function drawOriginalProfileBackdrop(ctx: Drawing, backdrop: Picture | undefined, height: number) {
   fill(ctx, "#2e353e", [0, 0, cardWidth, height]);
-  drawPanelBackground(ctx, backdrop, cardWidth, height);
+  if (backdrop) {
+    const scale = Math.max(cardWidth / backdrop.width, height / backdrop.height);
+    ctx.drawImage(backdrop, 0, 0, backdrop.width * scale, backdrop.height * scale);
+  }
 }
 
 export function drawOriginalProfileHero(ctx: Drawing, { font, write }: TextWriter, model: Model,
