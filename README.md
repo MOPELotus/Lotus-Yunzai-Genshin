@@ -56,3 +56,5 @@ QQBot 幽境群榜需要在当前会话显式授权，并在确认消息实际�
 旅行者面板按当前元素已解锁的增强被动显示强化重击，并列出触发条件与单次估算值。普通技能和默认排行仍可使用。详见[主仓面板使用说明](https://github.com/MOPELotus/Lotus-Yunzai/blob/main/docs/user/panels.md)。
 
 使用现有伤害面板命令即可分别查看风旅行者强化重击和四种附加剑风的估算值，计算条件见[面板使用说明](https://github.com/MOPELotus/Lotus-Yunzai/blob/main/docs/user/panels.md)。
+
+原神计算已依据 lolomi-calc 指定提交（2ce0b09b2f0df7fc95dd5958e2e13beb51aaa72d，Mulan/MIT）仅补充 Lolomi 缺少 talentData 时回退既有 Miao 元数据的处理，并保留来源身份校验。

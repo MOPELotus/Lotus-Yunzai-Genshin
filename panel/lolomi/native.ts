@@ -41,8 +41,15 @@ export const nativeWeaponAliases: Readonly<Record<string, string>> = {
 export const readNativeWeaponCatalog = (type: string) => data("weapon", type, "data.json");
 export const readNativeWeapon = (type: string, name: string) => data("weapon", type, name, "data.json");
 
-export async function readNativeTables(name: string, avatar: PanelAvatar) {
-  const detail = await data("character", ...name.split("/"), "data.json");
+export async function readNativeTables(name: string, avatar: PanelAvatar,
+  fallback?: (...parts: string[]) => Promise<Json>) {
+  let detail = await data("character", ...name.split("/"), "data.json");
+  if (!object(detail?.talentData) && fallback) {
+    const inherited = await fallback("meta-gs", "character", ...name.split("/"), "data.json");
+    if (object(inherited.talentData) && (Number(inherited.id) === avatar.id || name.startsWith("旅行者/"))) {
+      detail = { ...detail, ...inherited, talentData: inherited.talentData };
+    }
+  }
   if (!detail || (Number(detail.id) !== avatar.id && !name.startsWith("旅行者/"))) return;
   const weaponType = text(detail.weapon);
   const weapon = avatar.weapon && await data("weapon", weaponType, avatar.weapon.name, "data.json");

@@ -337,7 +337,7 @@ async function panelTables(theme: PanelTheme, avatar: PanelAvatar, name: string,
   try { return await sourceData(theme, avatar, name); }
   catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    const data = pinned ?? await readNativeTables(name, avatar);
+    const data = pinned ?? await readNativeTables(name, avatar, theme.metadata);
     if (!data?.weapon) throw error;
     return { ...data, weapon: data.weapon };
   }
@@ -369,7 +369,7 @@ async function panelInputs(avatar: PanelAvatar, theme: PanelTheme, engine?: Dama
   const name = travelerIds.has(avatar.id) ? $t("panel.damage.text_2693821b85", { "elem": avatar.elem }) : avatar.name;
   const selectEngine = engine !== undefined;
   const [catalog, selected] = await Promise.all([
-    selectEngine || unified ? readNativeTables(name, avatar) : undefined,
+    selectEngine || unified ? readNativeTables(name, avatar, theme.metadata) : undefined,
     selectEngine && damageSettings.lolomicalc ? readNativeRule(name) : undefined,
   ]);
   const native = selectEngine && !!catalog && engine !== "miao";
