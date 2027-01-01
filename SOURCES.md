@@ -161,3 +161,5 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 原神数据源备用回退记录：参考 Lolomi（https://github.com/luleill/lolomi-calc/commit/2ce0b09b2f0df7fc95dd5958e2e13beb51aaa72d，Mulan/MIT 协议）中的部分回退逻辑，仅在缺失 talentData 时回退至既有 Miao 元数据，并保留角色身份校验机制。本记录非本轮唯一来源（本轮另有 Miao 卡池备用源更新见下一段记录），且仅作局部回退参考，未整库采用，亦未接通真实队友数据。
 
 原神首装卡池日历的备用匿名下载源已从 d0048a0ac0459fc2739279fb020cd977f3afbdbe 更新至 [https://github.com/yoimiya-kokomi/miao-plugin/commit/3c448ed204efb76657a8cfcca6ca9d133e12a269](https://github.com/yoimiya-kokomi/miao-plugin/commit/3c448ed204efb76657a8cfcca6ca9d133e12a269) 。当前已核实其许可为 MIT（历史文档曾误称为 AGPL，此次新增记录明确当前许可为 MIT，不修改历史记录），卡池数据包含 7.3 下半。本次仅同步既有备用下载消费者，非整库采用；固定文件字节数与 SHA256 已一并核对更新，拒绝重定向、超长及无效回包的校验机制保持不变，宿主仍优先消费内置 pool 以避免覆盖历史 fork 卡池。
+
+基于固定版本 Lolomi（https://github.com/luleill/lolomi-calc/commit/2ce0b09b2f0df7fc95dd5958e2e13beb51aaa72d），保留原 Mulan/MIT 来源许可，用于适配既有单角色面板队伍条目的 RealTeam 真实队友参数。

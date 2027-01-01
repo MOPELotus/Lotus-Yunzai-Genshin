@@ -3161,7 +3161,8 @@
     "panel.help-card.public_count": "#查询公开UID 100000000",
     "panel.help-card.public_count_only": "该指令仅返回公开角色数量，不生成面板图",
     "panel.help-card.public_genshin_only": "以上匿名UID出图语法仅支持原神，不适用星铁/绝区零",
-    "panel.help-card.guide": "https://www.lotusshared.cn/yunzai/"
+    "panel.help-card.guide": "https://www.lotusshared.cn/yunzai/",
+    "panel.damage.real-team-notice": "队伍参数：采用当前已存队友面板，缺失队友沿用预设，仅作静态估算。"
   },
   "parameters": {
     "panel.personal-abyss-summary-card.schedule": {
@@ -4720,6 +4721,7 @@
     },
     "panel.traveler-enhanced.conditionNote": {
       "condition": "当前元素强化重击的触发条件与单次估算范围"
-    }
+    },
+    "panel.damage.real-team-notice": {}
   }
 }

@@ -1,3 +1,4 @@
+import { prepareRealTeam, applyRealTeam, type RealTeamBinding } from "./lolomi/real-team.ts";
 import {resolveArtifactEffects,resolveWeaponEffects,normalizeModifierFields,reactionModifierAliases} from './calculation/equipment.ts';
 import {calculationSceneKey} from './calculation/scenes.ts';
 import {projectElementalBuffs, type GenshinElement} from './calculation/elemental-buffs.ts';
@@ -524,6 +525,7 @@ export async function readChangedPanelProperties(avatar: PanelAvatar, theme: Pan
 }
 
 interface EstimateOptions {
+  readonly realTeam?: RealTeamBinding;
   readonly includeComparison?: boolean;
   readonly ranking?: boolean;
   readonly displayedTalent?: DisplayedTalentLevels;
@@ -626,6 +628,7 @@ function prepareCalculationContext(avatar: PanelAvatar, theme: PanelTheme, input
       : note ? Object.entries(note).flatMap(([name, count]) => typeof count === "number" ? [`${name}×${count}`] : []).join("、") || $t("panel.damage.text_907a406be1")
       : undefined;
     const notices = [...msg];
+    if (params._realTeamApplied) notices.push($t("panel.damage.real-team-notice"));
     if (travelerIds.has(avatar.id)) notices.push($t("panel.traveler-enhanced.attributeAssumptions"));
     if (formula.enhancedNotice) notices.push($t("panel.traveler-enhanced.conditionNote", { condition: formula.enhancedNotice }));
     return { ds, msg: notices, average: resultValue(result?.avg) ?? (result?.type === "text" ? narrated : undefined), crit: resultValue(result?.dmg), unit: result?.unit === "%" ? "%" as const : undefined };
@@ -654,6 +657,29 @@ async function estimateWithEngine(avatar: PanelAvatar, theme: PanelTheme, row: n
         contexts.push(prepareCalculationContext(avatar,theme,inputs,displayedTalent,enemyLevel));
       }catch(error){if(!(error instanceof Unavailable))throw error;}
     }
+    const referenced = new Set<string>();
+    for (const context of contexts) {
+      const scan = (params: Json | undefined) => { for (const key of Object.keys(params ?? {})) if (/_(best|mid|low)$/.test(key)) referenced.add(key.replace(/_(best|mid|low)$/, '')); };
+      scan(context.defaults);
+      for (const formula of context.rule.details) if (typeof formula !== 'function') {
+        try { scan(typeof formula.params === 'function' ? formula.params(context.base) : formula.params); } catch {}
+      }
+    }
+    const realTeam = usesNativeRule && !ranking ? await prepareRealTeam(options.realTeam, avatar, async teammate => {
+      const ownInputs = await panelInputs(teammate, theme, engine);
+      const own = prepareCalculationContext(teammate, theme, ownInputs, undefined, enemyLevel);
+      const {attr} = own.calc(own.defaults);
+      const values: Record<string,number> = {};
+      for (const key of ['hp','atk','def','mastery','recharge','cpct','cdmg','dmg','heal']) {
+        const value = attr[key];
+        if (value !== undefined) values[key] = typeof value === 'number' ? value : Number(value);
+      }
+      values.atkBase = attr.atk.base;
+      values.hpBase = Number(object(attr.hp)?.base);
+      const levels = panelTalentLevels(teammate, own.talentData, own.archiveMeta);
+      const talent = Object.fromEntries(talentKeys.map((key,index) => [key, levels[index]?.level]));
+      return {attr:values, detail:own.talentData, talent};
+    }, referenced) : undefined;
     const owners=new WeakMap<Formula,typeof primary>();
     const calculate=(formula:Formula,params:Json,inc='',reduce='',meta=base,level=enemyLevel)=>{
       const context=owners.get(formula)??primary;
@@ -673,7 +699,7 @@ async function estimateWithEngine(avatar: PanelAvatar, theme: PanelTheme, row: n
           if (typeof raw !== "function" && (raw.isStatic || (raw.cons && cons < raw.cons))) continue;
           const formula = typeof raw === "function" ? raw({ ...context.calc().ds, profile: { ...avatar, attr: context.starting } }) : raw;
           if (formula.isStatic || (formula.cons && cons < formula.cons) || !formula.dmg) continue;
-          const params = { ...context.defaults, ...(typeof formula.params === "function" ? formula.params(context.base) : formula.params) };
+          const params = applyRealTeam({ ...context.defaults, ...(typeof formula.params === "function" ? formula.params(context.base) : formula.params) }, context.usesNativeRule ? realTeam : undefined);
           const identity=calculationSceneKey(formula,params,context.environment);
           if(context!==primary&&identity&&seenScenes.has(identity))continue;
           owners.set(formula,context);
@@ -681,6 +707,7 @@ async function estimateWithEngine(avatar: PanelAvatar, theme: PanelTheme, row: n
           if (!outcome) continue;
           const { ds, msg, average, crit, unit } = outcome;
           label = text(typeof formula.title === "string" ? formula.title : formula.title(ds)) || label;
+          if (params._realTeam === "all" && !params._isTierCompare) label = label.replace(/^(高配|中配|低配|标配)\s*/, "");
           if(context===primary&&(defaultKey && (!native || ranking) ? formula.dmgKey === defaultKey && preferred < 0 : index === defaultIdx)) preferred = titles.length;
           if(identity)seenScenes.add(identity);
           scenarios.push({ formula, params });

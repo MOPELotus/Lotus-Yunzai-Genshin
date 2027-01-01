@@ -1,3 +1,4 @@
+import { bindRealTeam } from "./lolomi/real-team.ts";
 import { genshinCommandOwner, genshinScope, genshinScopedSignal } from "../scoped-context.ts";
 import type { AvatarPhotoContext } from "./avatar-card-original.ts";
 import type { PanelPhoto } from "./theme.ts";
@@ -909,7 +910,7 @@ export function createGenshinPanelQuery(
         const avatar = replacement.avatar;
         const level = await preferences.level(qq);
         const estimate = await trialDamage(original, avatar, assets, command.damageRow, level,
-          { includeComparison: mode === "damage", displayedTalent });
+          { includeComparison: mode === "damage", displayedTalent, realTeam: ownConversation && !publicUid && source ? bindRealTeam(snapshot, original, uid, verify, avatar) : undefined });
         const change = { command: text(message), equipped: replacement.equipped, constellation: constellation !== undefined,
           displayedTalent, characterLevel: characterLevel !== undefined,
           ...("message" in estimate && { reason: estimate.message }) };
@@ -966,7 +967,8 @@ export function createGenshinPanelQuery(
         const recorded = !["change", "customize", "share"].includes(avatar._source);
         if (mode === "damage") {
           if (!recorded) return $t("panel.panel.text_5f080227e9", { "suffix": suffix });
-          const estimate = await estimatePanelDamage(avatar, assets, command.damageRow, await preferences.level(qq));
+          const realTeam = ownConversation && !publicUid && source ? bindRealTeam(snapshot, avatar, uid, verify) : undefined;
+          const estimate = await estimatePanelDamage(avatar, assets, command.damageRow, await preferences.level(qq), {realTeam});
           await verify();
           if ("message" in estimate) return estimate.message;
           try {
@@ -987,7 +989,7 @@ export function createGenshinPanelQuery(
           return $t("panel.panel.text_7de3e57edb");
         }
         const summary = mode === "profile" && recorded ? await preferences.level(qq)
-          .then(level => estimatePanelDamage(avatar, assets, undefined, level, { includeComparison: false }))
+          .then(level => estimatePanelDamage(avatar, assets, undefined, level, { includeComparison: false, realTeam: ownConversation && !publicUid && source ? bindRealTeam(snapshot, avatar, uid, verify) : undefined }))
           .catch(() => undefined) : undefined;
         if (mode === "profile") await verify();
         let png: Uint8Array | undefined;
