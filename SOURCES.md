@@ -158,4 +158,6 @@ BTMuli/TeyvatGuide（[https://github.com/BTMuli/TeyvatGuide/tree/f23d8c4b87965ed
 
 参考 [https://github.com/TimeRainStarSky/Yunzai-genshin/blob/da517f891d38e4b7e2294139a81fe6f8031cf5e9/model/roleIndex.js](https://github.com/TimeRainStarSky/Yunzai-genshin/blob/da517f891d38e4b7e2294139a81fe6f8031cf5e9/model/roleIndex.js) 中 exLine 20（GPL-3.0 沿用既有许可），限定采用范围：仅将 id 20 加入既有供奉展示白名单，保留服务端返回的具名且 0..100 整数等级的供奉与官方分组聚合关系，缺名称不伪造。本项目为独立 Bun/TS 适配，未复制源码、不整仓覆盖，亦非全量同步。
 
-本轮原神部分唯一新增参考来源为 [https://github.com/luleill/lolomi-calc/commit/2ce0b09b2f0df7fc95dd5958e2e13beb51aaa72d](https://github.com/luleill/lolomi-calc/commit/2ce0b09b2f0df7fc95dd5958e2e13beb51aaa72d)（Mulan/MIT 许可），仅采纳在 Lolomi 缺失 talentData 时回退至既有 Miao 元数据的局部逻辑，并继续保留来源身份校验，不视为整库采用。
+原神数据源备用回退记录：参考 Lolomi（https://github.com/luleill/lolomi-calc/commit/2ce0b09b2f0df7fc95dd5958e2e13beb51aaa72d，Mulan/MIT 协议）中的部分回退逻辑，仅在缺失 talentData 时回退至既有 Miao 元数据，并保留角色身份校验机制。本记录非本轮唯一来源（本轮另有 Miao 卡池备用源更新见下一段记录），且仅作局部回退参考，未整库采用，亦未接通真实队友数据。
+
+原神首装卡池日历的备用匿名下载源已从 d0048a0ac0459fc2739279fb020cd977f3afbdbe 更新至 [https://github.com/yoimiya-kokomi/miao-plugin/commit/3c448ed204efb76657a8cfcca6ca9d133e12a269](https://github.com/yoimiya-kokomi/miao-plugin/commit/3c448ed204efb76657a8cfcca6ca9d133e12a269) 。当前已核实其许可为 MIT（历史文档曾误称为 AGPL，此次新增记录明确当前许可为 MIT，不修改历史记录），卡池数据包含 7.3 下半。本次仅同步既有备用下载消费者，非整库采用；固定文件字节数与 SHA256 已一并核对更新，拒绝重定向、超长及无效回包的校验机制保持不变，宿主仍优先消费内置 pool 以避免覆盖历史 fork 卡池。

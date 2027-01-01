@@ -41,7 +41,7 @@ test("首次安装只向固定原源匿名请求，离线及无效回包没有�
   for (const response of invalid) {
     expect(await prepareGenshinWishCalendar(checkout, { ...selected, download: async (url, init) => {
       requests++;
-      expect(url).toBe("https://raw.githubusercontent.com/yoimiya-kokomi/miao-plugin/d0048a0ac0459fc2739279fb020cd977f3afbdbe/resources/meta-gs/info/pool.js");
+      expect(url).toBe("https://raw.githubusercontent.com/yoimiya-kokomi/miao-plugin/3c448ed204efb76657a8cfcca6ca9d133e12a269/resources/meta-gs/info/pool.js");
       expect(init).toMatchObject({ redirect: "error", credentials: "omit" });
       expect(init.signal).toBeInstanceOf(AbortSignal);
       return response();
@@ -64,4 +64,16 @@ test("管理副本拒绝非普通文件，首装保留已有概览", () => fixtu
   expect(await prepareGenshinWishCalendar(checkout, { themeDirectory: "" })).toBe("missing");
   expect(await readGenshinWishCalendar(join(root, "missing"), { checkout })).toEqual({ regular: [], mixed: [] });
   expect(await Bun.file(target).text()).toBe("export const poolDetail = [{ version: '7.1' }]");
+}));
+
+test("fixed current calendar bytes are accepted and retain the 7.3 second half", () => fixture(async (root, checkout) => {
+  const bytes = await Bun.file(new URL("../../resources/builtin/games/miao/meta-gs/info/pool.js", import.meta.url)).arrayBuffer();
+  let calls = 0;
+  expect(await prepareGenshinWishCalendar(checkout, { themeDirectory: "", download: async () => {
+    calls++; return new Response(bytes);
+  } })).toBe("installed");
+  const calendar = await readGenshinWishCalendar(join(root, "missing"), { checkout });
+  expect(calls).toBe(1);
+  expect(calendar.regular.some(row => typeof row === 'object' && row !== null &&
+    'version' in row && row.version === '7.3' && 'half' in row && row.half === '下半')).toBe(true);
 }));

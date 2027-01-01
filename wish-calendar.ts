@@ -14,10 +14,10 @@ const installedCheckout = new URL("../../", import.meta.url);
 const defaultTheme = builtinResourceDirectory("games/miao");
 const calendarPath = "data/genshin/wish-calendar/pool.js";
 const themeCalendarPath = "meta-gs/info/pool.js";
-const revision = "d0048a0ac0459fc2739279fb020cd977f3afbdbe";
+const revision = "3c448ed204efb76657a8cfcca6ca9d133e12a269";
 const original = "https://raw.githubusercontent.com/yoimiya-kokomi/miao-plugin/" + revision + "/resources/" + themeCalendarPath;
-const expectedSize = 40_791;
-const expectedSha256 = "88cb362786c94ef9d37e1360df30c0803141ab2fa5dfd27b1881e087da4697de";
+const expectedSize = 41_119;
+const expectedSha256 = "c4d8ea8d2df38b9f50554ac2186372787d2d4d25e1ccba3ceee96244506b6cad";
 type CalendarFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export function genshinGachaThemeDirectory() {
